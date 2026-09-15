@@ -9,14 +9,13 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # typecheck + production bundle in dist/
 npm run fetch-roads   # re-download the OSM road network (optional)
-npm run deploy     # build + publish to the live site
 ```
 
 ## Deploying
 
-The site is a static bundle served by GitHub Pages from the `gh-pages` branch.
-`npm run deploy` typechecks, builds, and pushes `dist/` to that branch; the live
-URL updates within about a minute.
+Deployment is automatic: every push to `main` triggers
+`.github/workflows/deploy.yml`, which typechecks, builds, and publishes `dist/`
+to GitHub Pages. The live URL updates a minute or so after the run goes green.
 
 Builds set Vite's `base` to `/emission-inventory-dashboard/` so assets resolve
 under the project subpath. Data files are fetched through `import.meta.env.BASE_URL`,

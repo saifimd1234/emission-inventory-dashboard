@@ -8,8 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "fetch-roads": "node scripts/fetch-roads.mjs",
-    "typecheck": "tsc --noEmit",
-    "deploy": "npm run build && node scripts/deploy-pages.mjs"
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
