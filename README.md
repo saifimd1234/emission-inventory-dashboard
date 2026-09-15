@@ -1,5 +1,7 @@
 # Indian Transport Emission Monitor
 
+**Live site → https://saifimd1234.github.io/emission-inventory-dashboard/**
+
 A working build of the Claude Design mock-ups in `Map planning with city junctions/` (admin v2), plus a new **QGIS map** page that grids road-network and junction emissions over Bengaluru.
 
 ```bash
@@ -7,7 +9,18 @@ npm install
 npm run dev        # http://localhost:5173
 npm run build      # typecheck + production bundle in dist/
 npm run fetch-roads   # re-download the OSM road network (optional)
+npm run deploy     # build + publish to the live site
 ```
+
+## Deploying
+
+The site is a static bundle served by GitHub Pages from the `gh-pages` branch.
+`npm run deploy` typechecks, builds, and pushes `dist/` to that branch; the live
+URL updates within about a minute.
+
+Builds set Vite's `base` to `/emission-inventory-dashboard/` so assets resolve
+under the project subpath. Data files are fetched through `import.meta.env.BASE_URL`,
+so nothing needs to change when running locally at the root.
 
 ## Pages
 
