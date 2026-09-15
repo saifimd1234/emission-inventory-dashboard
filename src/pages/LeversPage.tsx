@@ -58,49 +58,58 @@ export default function LeversPage({ v }: { v: View }) {
 
         <div className="blueprint panel">
           <div className="panel-head">
-            <h4>Source apportionment under the scenario</h4>
-            <span className="meta">{v.scenarioMeta}</span>
-          </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 96px 1fr 84px', gap: 'var(--space-3)', alignItems: 'end', paddingBottom: 9 }}>
-            <div className="th-lg">Category</div><div className="th-lg r">Baseline</div><div className="th-lg r">With levers</div><div className="th-lg r">Change</div>
-          </div>
-          {v.scenarioRows.map(r => (
-            <div key={r.key} className="rule-row" style={{ display: 'grid', gridTemplateColumns: '1fr 96px 1fr 84px', gap: 'var(--space-3)', alignItems: 'center', padding: '10px 0' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                <span className="swatch" style={{ background: r.color }} />
-                <div style={{ minWidth: 0 }}>
-                  <div style={{ font: '600 13.5px/1.15 var(--font-heading)' }}>{r.name}</div>
-                  <div className="small" style={{ marginTop: 2 }}>{r.countLabel}</div>
-                </div>
-              </div>
-              <div className="r" style={{ fontSize: 12, color: 'var(--color-neutral-700)' }}>{r.baseLabel}</div>
-              <div className="r">
-                <div style={{ font: '600 15px/1 var(--font-heading)', color: r.color }}>{r.scenLabel}</div>
-                <div className="small" style={{ marginTop: 2 }}>{r.sharePct}</div>
-                <div style={{ height: 5, background: 'rgba(29,31,32,.05)', marginTop: 5, position: 'relative' }}>
-                  <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: r.baseW, background: 'rgba(29,31,32,.18)' }} />
-                  <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: r.scenW, background: r.color, transition: 'width .3s ease' }} />
-                </div>
-              </div>
-              <div className="r hd" style={{ fontSize: 13, color: r.deltaColor }}>{r.deltaLabel}</div>
+            <div>
+              <h4>Source apportionment under the scenario</h4>
+              <div className="meta" style={{ marginTop: 2 }}>{v.scenarioMeta}</div>
             </div>
-          ))}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 96px 1fr 84px', gap: 'var(--space-3)', borderTop: '1px solid var(--color-divider)', marginTop: 6, paddingTop: 10 }}>
-            <div className="th-lg">Corridor total</div>
-            <div className="r hd" style={{ fontSize: 13, color: 'var(--color-neutral-700)' }}>{v.baselineLabel}</div>
-            <div className="r hd" style={{ fontSize: 13, color: 'var(--color-accent-800)' }}>{v.scenarioTotalLabel}</div>
-            <div className="r hd" style={{ fontSize: 13, color: v.totalDeltaColor }}>{v.totalDeltaLabel}</div>
           </div>
-          <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap', marginTop: 'var(--space-4)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--color-divider)' }}>
+          <div className="table-scroll-wrap">
+            <div style={{ minWidth: 460 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 96px 1fr 84px', gap: 'var(--space-3)', alignItems: 'end', paddingBottom: 8, borderBottom: '1px solid var(--color-divider)' }}>
+                <div className="th-lg">Category</div>
+                <div className="th-lg r">Baseline</div>
+                <div className="th-lg r">With levers</div>
+                <div className="th-lg r">Change</div>
+              </div>
+              {v.scenarioRows.map(r => (
+                <div key={r.key} className="rule-row" style={{ display: 'grid', gridTemplateColumns: '1fr 96px 1fr 84px', gap: 'var(--space-3)', alignItems: 'center', padding: '10px 0' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                    <span className="swatch" style={{ background: r.color }} />
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ font: '600 13.5px/1.15 var(--font-heading)' }}>{r.name}</div>
+                      <div className="small" style={{ marginTop: 2 }}>{r.countLabel}</div>
+                    </div>
+                  </div>
+                  <div className="r hd" style={{ fontSize: 13, color: 'var(--color-neutral-700)' }}>{r.baseLabel}</div>
+                  <div className="r">
+                    <div style={{ font: '600 15px/1 var(--font-heading)', color: r.color }}>{r.scenLabel}</div>
+                    <div className="small" style={{ marginTop: 2 }}>{r.sharePct}</div>
+                    <div style={{ height: 5, background: 'rgba(29,31,32,.05)', marginTop: 5, position: 'relative' }}>
+                      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: r.baseW, background: 'rgba(29,31,32,.22)' }} />
+                      <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: r.scenW, background: r.color, transition: 'width .3s ease' }} />
+                    </div>
+                  </div>
+                  <div className="r hd" style={{ fontSize: 13.5, color: r.deltaColor }}>{r.deltaLabel}</div>
+                </div>
+              ))}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 96px 1fr 84px', gap: 'var(--space-3)', borderTop: '1px solid var(--color-divider)', marginTop: 6, paddingTop: 10 }}>
+                <div className="th-lg">Corridor total</div>
+                <div className="r hd" style={{ fontSize: 13.5, color: 'var(--color-neutral-700)' }}>{v.baselineLabel}</div>
+                <div className="r hd" style={{ fontSize: 13.5, color: 'var(--color-accent-800)' }}>{v.scenarioTotalLabel}</div>
+                <div className="r hd" style={{ fontSize: 13.5, color: v.totalDeltaColor }}>{v.totalDeltaLabel}</div>
+              </div>
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: 'var(--space-5)', flexWrap: 'wrap', marginTop: 'var(--space-4)', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--color-divider)' }}>
             <div className="eyebrow" style={{ width: 120, letterSpacing: '.09em' }}>By engine stage<br />after levers</div>
             {v.stageScenario.map(s => (
-              <div key={s.key} style={{ flex: 1, minWidth: 118 }}>
+              <div key={s.key} style={{ flex: 1, minWidth: 120 }}>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
                   <span className="swatch-stage" style={{ background: s.color }} />
-                  <span style={{ font: '600 12.5px/1 var(--font-heading)' }}>{s.label}</span>
-                  <span style={{ font: '600 12.5px/1 var(--font-heading)', color: 'var(--color-accent-700)', marginLeft: 'auto' }}>{s.shareLabel}</span>
+                  <span style={{ font: '600 13px/1 var(--font-heading)' }}>{s.label}</span>
+                  <span style={{ font: '600 13px/1 var(--font-heading)', color: 'var(--color-accent-700)', marginLeft: 'auto' }}>{s.shareLabel}</span>
                 </div>
-                <div className="small" style={{ marginTop: 4 }}>{s.valueLabel} · {s.deltaLabel}</div>
+                <div className="small pretty" style={{ marginTop: 4 }}>{s.valueLabel} · {s.deltaLabel}</div>
               </div>
             ))}
           </div>
@@ -117,9 +126,9 @@ export default function LeversPage({ v }: { v: View }) {
 
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 'var(--space-4)' }}>
           {v.txClassTabs.map(t => (
-            <button key={t.key} type="button" onClick={t.pick} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3, font: '600 12px/1 var(--font-heading)', padding: '7px 10px', cursor: 'pointer', border: '1px solid ' + (t.active ? '#9c2a1f' : t.has ? 'var(--color-accent-400)' : 'var(--color-divider)'), background: t.active ? '#9c2a1f' : 'transparent', color: t.active ? 'var(--color-bg)' : 'var(--color-text)' }}>
+            <button key={t.key} type="button" onClick={t.pick} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 3, font: '600 12.5px/1.1 var(--font-heading)', padding: '7px 11px', cursor: 'pointer', border: '1px solid ' + (t.active ? '#9c2a1f' : t.has ? 'var(--color-accent-400)' : 'var(--color-divider)'), background: t.active ? '#9c2a1f' : 'transparent', color: t.active ? 'var(--color-bg)' : 'var(--color-text)' }}>
               <span>{t.label}</span>
-              <span style={{ fontSize: 9.5, fontWeight: 400, letterSpacing: '.04em', color: t.active ? 'rgba(255,255,255,.8)' : 'var(--color-neutral-600)' }}>{t.countLabel}</span>
+              <span style={{ fontSize: 11, fontWeight: 400, letterSpacing: '.03em', color: t.active ? 'rgba(255,255,255,.85)' : 'var(--color-neutral-700)' }}>{t.countLabel}</span>
             </button>
           ))}
         </div>
@@ -130,33 +139,41 @@ export default function LeversPage({ v }: { v: View }) {
               <div className="kicker">{v.txClassName} mix</div>
               <div className="meta">{v.txClassTotal} vehicles, fixed</div>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 62px 58px 62px 86px', gap: 'var(--space-3)', paddingBottom: 7 }}>
-              <div className="th" style={{ paddingBottom: 0 }}>Engine / fuel</div><div className="th r" style={{ paddingBottom: 0 }}>Now</div><div className="th r" style={{ paddingBottom: 0 }}>Change</div><div className="th r" style={{ paddingBottom: 0 }}>After</div><div className="th r" style={{ paddingBottom: 0 }}>{v.speciesLabel} after</div>
-            </div>
-            {v.txRows.map(r => (
-              <div key={r.key} className="rule-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 62px 58px 62px 86px', gap: 'var(--space-3)', alignItems: 'center', padding: '9px 0' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                  <span className="swatch-stage" style={{ background: r.color }} />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ font: '600 12.5px/1.1 var(--font-heading)' }}>{r.label}</div>
-                    <div style={{ fontSize: 9, color: 'var(--color-neutral-600)', marginTop: 2 }}>{r.note}</div>
-                  </div>
+            <div className="table-scroll-wrap">
+              <div style={{ minWidth: 380 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 62px 58px 62px 86px', gap: 'var(--space-3)', paddingBottom: 7, borderBottom: '1px solid var(--color-divider)' }}>
+                  <div className="th" style={{ paddingBottom: 0 }}>Engine / fuel</div>
+                  <div className="th r" style={{ paddingBottom: 0 }}>Now</div>
+                  <div className="th r" style={{ paddingBottom: 0 }}>Change</div>
+                  <div className="th r" style={{ paddingBottom: 0 }}>After</div>
+                  <div className="th r" style={{ paddingBottom: 0 }}>{v.speciesLabel} after</div>
                 </div>
-                <div className="r" style={{ fontSize: 12.5, color: 'var(--color-neutral-700)' }}>{r.nowLabel}</div>
-                <div className="r hd" style={{ fontSize: 12.5, color: r.changeColor }}>{r.changeLabel}</div>
-                <div className="r hd" style={{ fontSize: 13.5 }}>{r.afterLabel}</div>
-                <div className="r">
-                  <div className="hd" style={{ fontSize: 12.5, color: 'var(--color-accent-800)' }}>{r.emissionLabel}</div>
-                  <div style={{ fontSize: 9.5, marginTop: 3, color: r.emissionDeltaColor }}>{r.emissionDelta}</div>
+                {v.txRows.map(r => (
+                  <div key={r.key} className="rule-row" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 62px 58px 62px 86px', gap: 'var(--space-3)', alignItems: 'center', padding: '9px 0' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                      <span className="swatch-stage" style={{ background: r.color }} />
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ font: '600 13px/1.15 var(--font-heading)' }}>{r.label}</div>
+                        <div style={{ fontSize: 11, color: 'var(--color-neutral-700)', marginTop: 2 }}>{r.note}</div>
+                      </div>
+                    </div>
+                    <div className="r" style={{ fontSize: 12.5, color: 'var(--color-neutral-700)' }}>{r.nowLabel}</div>
+                    <div className="r hd" style={{ fontSize: 12.5, color: r.changeColor }}>{r.changeLabel}</div>
+                    <div className="r hd" style={{ fontSize: 13.5 }}>{r.afterLabel}</div>
+                    <div className="r">
+                      <div className="hd" style={{ fontSize: 13, color: 'var(--color-accent-800)' }}>{r.emissionLabel}</div>
+                      <div style={{ fontSize: 11, marginTop: 3, color: r.emissionDeltaColor }}>{r.emissionDelta}</div>
+                    </div>
+                  </div>
+                ))}
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 62px 58px 62px 86px', gap: 'var(--space-3)', borderTop: '1px solid var(--color-divider)', marginTop: 6, paddingTop: 10 }}>
+                  <div className="th-lg">{v.txClassName} total</div>
+                  <div className="r hd" style={{ fontSize: 13, color: 'var(--color-neutral-700)' }}>{v.txClassTotal}</div>
+                  <div className="r" style={{ fontSize: 12, color: 'var(--color-neutral-600)' }}>0</div>
+                  <div className="r hd" style={{ fontSize: 13.5 }}>{v.txClassTotal}</div>
+                  <div className="r hd" style={{ fontSize: 13, color: 'var(--color-accent-800)' }}>{v.txClsEmScenLabel}</div>
                 </div>
               </div>
-            ))}
-            <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 62px 58px 62px 86px', gap: 'var(--space-3)', borderTop: '1px solid var(--color-divider)', marginTop: 6, paddingTop: 10 }}>
-              <div className="th-lg">{v.txClassName} total</div>
-              <div className="r hd" style={{ fontSize: 12.5, color: 'var(--color-neutral-700)' }}>{v.txClassTotal}</div>
-              <div className="r" style={{ fontSize: 12, color: 'var(--color-neutral-600)' }}>0</div>
-              <div className="r hd" style={{ fontSize: 13.5 }}>{v.txClassTotal}</div>
-              <div className="r hd" style={{ fontSize: 12.5, color: 'var(--color-accent-800)' }}>{v.txClsEmScenLabel}</div>
             </div>
           </div>
 

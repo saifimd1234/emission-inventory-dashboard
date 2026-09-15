@@ -37,7 +37,7 @@ export default function App() {
           {state.nav === 'gis' && <GisMapPage state={state} setState={setState} v={v} />}
           {state.nav === 'ef' && <EmissionFactorsPage v={v} />}
           {state.nav === 'activity' && <ActivityPage v={v} />}
-          <p className="small pretty" style={{ margin: 'var(--space-6) 0 0', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--color-divider)', fontSize: 10.5, maxWidth: 1000 }}>
+          <p className="meta pretty" style={{ margin: 'var(--space-6) 0 0', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--color-divider)', fontSize: 12, maxWidth: 1000, lineHeight: 1.4 }}>
             Every number on this page is a placeholder in the shape of the real model. Figures are modelled, not measured at the tailpipe, and cover transport only.
           </p>
         </main>
