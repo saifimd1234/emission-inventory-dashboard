@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="industry.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<script src="emission-data.js"></script>
+<style>
+body { margin: 0; }
+a:hover { color: var(--color-accent-700); }
+.leaflet-div-icon { background: transparent; border: 0; }
+.leaflet-container { font-family: var(--font-body); background: #e9e9ea; }
+.leaflet-control-attribution { font-size: 9px; background: rgba(242,242,243,.82); }
+@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .25 } }
+</style>
+</helmet>
+
+<div style="min-height:100vh;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);padding-bottom:var(--space-8)">
+
+<header style="border-bottom:1px solid var(--color-divider)">
+<div style="max-width:1460px;margin:0 auto;padding:var(--space-6) var(--space-8) var(--space-4);display:flex;align-items:flex-start;gap:var(--space-8);flex-wrap:wrap">
+<div>
+<div style="font:600 24px/1 var(--font-heading);letter-spacing:.015em">BENGALURU TRANSPORT EMISSION MONITOR</div>
+<div style="font-size:12px;color:var(--color-neutral-700);margin-top:6px">Outer Ring Road · Marathahalli to Central Silk Board · six camera cells, 200 m across</div>
+</div>
+<div style="margin-left:auto;display:flex;align-items:center;gap:var(--space-6)">
+<div style="display:flex;align-items:center;gap:7px">
+<span style="{{ liveDotStyle }}"></span>
+<span style="font-size:11.5px;color:var(--color-neutral-700)">{{ liveLabel }}</span>
+</div>
+<div style="text-align:right">
+<div style="font:600 17px/1 var(--font-heading)">{{ hourWindow }}</div>
+<div style="font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:3px">Hour being counted</div>
+</div>
+</div>
+</div>
+
+<div style="max-width:1460px;margin:0 auto;padding:0 var(--space-8) var(--space-4);display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap">
+<div style="display:flex;align-items:stretch;gap:var(--space-1)">
+<sc-for list="{{ pipeline }}" as="p" hint-placeholder-count="5">
+<div style="{{ p.style }}">{{ p.label }}</div>
+</sc-for>
+</div>
+<div style="font-size:11px;color:var(--color-neutral-600);max-width:290px">This page covers the first two stages only. Transport is the one source we model.</div>
+<div style="margin-left:auto;display:flex;align-items:center;gap:var(--space-3)">
+<span style="font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Layout</span>
+<div style="display:flex">
+<button type="button" onClick="{{ pickMapFirst }}" style="{{ mapFirstBtn }}">Map first</button>
+<button type="button" onClick="{{ pickNumFirst }}" style="{{ numFirstBtn }}">Numbers first</button>
+</div>
+</div>
+</div>
+</header>
+
+<div style="max-width:1460px;margin:0 auto;padding:var(--space-6) var(--space-8) 0;display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap;border-bottom:1px solid var(--color-divider);padding-bottom:var(--space-4)">
+<div style="display:flex;gap:var(--space-1);flex-wrap:wrap">
+<sc-for list="{{ speciesTabs }}" as="s" hint-placeholder-count="8">
+<button type="button" onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button>
+</sc-for>
+</div>
+<div style="font-size:12.5px;color:var(--color-neutral-700);flex:1;min-width:240px;text-wrap:pretty">{{ speciesPlain }}</div>
+</div>
+
+<sc-if value="{{ isMapFirst }}" hint-placeholder-val="{{ true }}">
+<main style="max-width:1460px;margin:0 auto;padding:var(--space-8) var(--space-8) 0;display:flex;flex-direction:column;gap:var(--space-8)">
+
+<div style="display:grid;grid-template-columns:minmax(560px,1.65fr) minmax(300px,1fr);gap:var(--space-8);align-items:stretch">
+<div class="blueprint" style="padding:0;display:flex;flex-direction:column">
+<div style="flex:1;min-height:0">
+<x-import component-from-global-scope="junction-map" from="./junction-map.js" species="{{ species }}" selected="{{ selected }}" hint-size="100%,100%"></x-import>
+</div>
+<div style="border-top:1px solid var(--color-divider);padding:var(--space-3) var(--space-4);display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap">
+<div style="display:flex;align-items:center;gap:8px">
+<span style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Lower</span>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ legend }}" as="l" hint-placeholder-count="6">
+<span style="{{ l.style }}"></span>
+</sc-for>
+</div>
+<span style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Higher</span>
+</div>
+<div style="font-size:11px;color:var(--color-neutral-700)">Each square is one 200 m × 200 m camera cell. Click a cell to select it.</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:var(--space-8)">
+<div class="blueprint" style="padding:var(--space-8) var(--space-6)">
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.14em;text-transform:uppercase;color:var(--color-accent-700)">Released in the last hour</div>
+<div style="display:flex;align-items:baseline;gap:10px;margin-top:var(--space-4)">
+<span style="font:600 82px/.84 var(--font-heading);letter-spacing:-.02em">{{ headlineNum }}</span>
+<span style="font:600 24px/1 var(--font-heading);color:var(--color-accent-700)">{{ headlineUnit }}</span>
+</div>
+<p style="margin:var(--space-4) 0 0;font-size:13.5px;color:var(--color-neutral-800);text-wrap:pretty">{{ headlineSay }}</p>
+<div style="height:1px;background:var(--color-divider);margin:var(--space-6) 0 var(--space-4)"></div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4)">
+<div>
+<div style="font:600 26px/1 var(--font-heading)">{{ vehCount }}</div>
+<div style="font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:5px">Vehicles counted</div>
+</div>
+<div>
+<div style="font:600 26px/1 var(--font-heading)">{{ worstShare }}</div>
+<div style="font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:5px">From {{ worstName }}</div>
+</div>
+</div>
+</div>
+
+<div class="blueprint" style="padding:var(--space-6);display:flex;flex-direction:column">
+<h4 style="margin:0 0 var(--space-4);font-size:19px">Junction by junction</h4>
+<div style="flex:1">
+<sc-for list="{{ junctions }}" as="j" hint-placeholder-count="6">
+<div onClick="{{ j.pick }}" style="{{ j.rowStyle }}">
+<span style="{{ j.swatch }}"></span>
+<div>
+<div style="font:600 14px/1.15 var(--font-heading)">{{ j.name }}</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:2px">{{ j.vehLabel }}</div>
+</div>
+<div style="text-align:right">
+<div style="font:600 15px/1 var(--font-heading)">{{ j.valueLabel }}</div>
+<div style="font-size:10px;color:var(--color-neutral-600);margin-top:3px">{{ j.pctLabel }}</div>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:minmax(380px,1fr) minmax(380px,1fr);gap:var(--space-8);align-items:start">
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:19px">Which vehicles are doing it</h4>
+<span style="font-size:11px;color:var(--color-neutral-600)">{{ speciesLabel }} released this hour</span>
+</div>
+<sc-for list="{{ vehicles }}" as="v" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:118px 1fr 96px;align-items:center;gap:var(--space-4);padding:9px 0;border-top:1px solid rgba(29,31,32,.08)">
+<div>
+<div style="font:600 14.5px/1.15 var(--font-heading)">{{ v.name }}</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:2px">{{ v.countLabel }}</div>
+</div>
+<div style="position:relative;height:24px;background:rgba(29,31,32,.045);border:1px solid rgba(29,31,32,.09)">
+<div style="{{ v.fill }}"></div>
+</div>
+<div style="text-align:right">
+<div style="font:600 16px/1 var(--font-heading)">{{ v.valueLabel }}</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:3px">{{ v.pctLabel }}</div>
+</div>
+</div>
+</sc-for>
+<p style="margin:var(--space-6) 0 0;padding-top:var(--space-4);border-top:1px solid var(--color-divider);font-size:13px;color:var(--color-neutral-800);text-wrap:pretty">{{ takeaway }}</p>
+</div>
+
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:19px">Everything the engines put out</h4>
+<span style="font-size:11px;color:var(--color-neutral-600)">Tap to switch</span>
+</div>
+<sc-for list="{{ speciesRows }}" as="s" hint-placeholder-count="8">
+<div onClick="{{ s.pick }}" style="{{ s.rowStyle }}">
+<div style="font:600 15px/1 var(--font-heading)">{{ s.label }}</div>
+<div>
+<div style="position:relative;height:7px;background:rgba(29,31,32,.05)">
+<div style="{{ s.fill }}"></div>
+</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:5px;text-wrap:pretty">{{ s.plain }}</div>
+</div>
+<div style="text-align:right;font:600 15px/1 var(--font-heading)">{{ s.valueLabel }}</div>
+</div>
+</sc-for>
+<p style="margin:var(--space-4) 0 0;font-size:10.5px;color:var(--color-neutral-600)">Bars compare mass on a square-root scale, so the small ones stay visible.</p>
+</div>
+</div>
+
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4)">
+<h4 style="margin:0;font-size:19px">How this hour compares</h4>
+<span style="font-size:11px;color:var(--color-neutral-600)">{{ speciesLabel }} across the day · current hour in dark</span>
+</div>
+<div style="display:flex;align-items:flex-end;gap:4px;height:148px;margin-top:var(--space-6)">
+<sc-for list="{{ hours }}" as="h" hint-placeholder-count="24">
+<div style="flex:1;height:100%;display:flex;flex-direction:column;align-items:center;gap:6px">
+<div style="flex:1;width:100%;display:flex;align-items:flex-end">
+<div style="{{ h.fill }}"></div>
+</div>
+<div style="{{ h.labelStyle }}">{{ h.label }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</main>
+</sc-if>
+
+<sc-if value="{{ isNumFirst }}" hint-placeholder-val="{{ false }}">
+<main style="max-width:1460px;margin:0 auto;padding:var(--space-8) var(--space-8) 0;display:flex;flex-direction:column;gap:var(--space-8)">
+
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-6)">
+<div class="blueprint" style="padding:var(--space-6);grid-column:span 2">
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.14em;text-transform:uppercase;color:var(--color-accent-700)">Released in the last hour</div>
+<div style="display:flex;align-items:baseline;gap:10px;margin-top:var(--space-4)">
+<span style="font:600 82px/.84 var(--font-heading);letter-spacing:-.02em">{{ headlineNum }}</span>
+<span style="font:600 24px/1 var(--font-heading);color:var(--color-accent-700)">{{ headlineUnit }}</span>
+</div>
+<p style="margin:var(--space-4) 0 0;font-size:13.5px;color:var(--color-neutral-800);text-wrap:pretty">{{ headlineSay }}</p>
+</div>
+<div class="blueprint" style="padding:var(--space-6);display:flex;flex-direction:column;justify-content:space-between">
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.14em;text-transform:uppercase;color:var(--color-accent-700)">Traffic seen</div>
+<div>
+<div style="font:600 46px/.9 var(--font-heading)">{{ vehCount }}</div>
+<div style="font-size:12px;color:var(--color-neutral-700);margin-top:var(--space-3)">vehicles through the six cells this hour</div>
+</div>
+</div>
+<div class="blueprint" style="padding:var(--space-6);display:flex;flex-direction:column;justify-content:space-between">
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.14em;text-transform:uppercase;color:var(--color-accent-700)">Worst cell now</div>
+<div>
+<div style="font:600 26px/1 var(--font-heading)">{{ worstName }}</div>
+<div style="font-size:12px;color:var(--color-neutral-700);margin-top:var(--space-3)">{{ worstLine }}</div>
+</div>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:minmax(420px,1.15fr) minmax(340px,1fr);gap:var(--space-8);align-items:start">
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:19px">Which vehicles are doing it</h4>
+<span style="font-size:11px;color:var(--color-neutral-600)">{{ speciesLabel }} released this hour</span>
+</div>
+<sc-for list="{{ vehicles }}" as="v" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:118px 1fr 96px;align-items:center;gap:var(--space-4);padding:9px 0;border-top:1px solid rgba(29,31,32,.08)">
+<div>
+<div style="font:600 14.5px/1.15 var(--font-heading)">{{ v.name }}</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:2px">{{ v.countLabel }}</div>
+</div>
+<div style="position:relative;height:24px;background:rgba(29,31,32,.045);border:1px solid rgba(29,31,32,.09)">
+<div style="{{ v.fill }}"></div>
+</div>
+<div style="text-align:right">
+<div style="font:600 16px/1 var(--font-heading)">{{ v.valueLabel }}</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:3px">{{ v.pctLabel }}</div>
+</div>
+</div>
+</sc-for>
+<p style="margin:var(--space-6) 0 0;padding-top:var(--space-4);border-top:1px solid var(--color-divider);font-size:13px;color:var(--color-neutral-800);text-wrap:pretty">{{ takeaway }}</p>
+</div>
+
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4);margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:19px">Everything the engines put out</h4>
+<span style="font-size:11px;color:var(--color-neutral-600)">Tap to switch</span>
+</div>
+<sc-for list="{{ speciesRows }}" as="s" hint-placeholder-count="8">
+<div onClick="{{ s.pick }}" style="{{ s.rowStyle }}">
+<div style="font:600 15px/1 var(--font-heading)">{{ s.label }}</div>
+<div>
+<div style="position:relative;height:7px;background:rgba(29,31,32,.05)">
+<div style="{{ s.fill }}"></div>
+</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:5px;text-wrap:pretty">{{ s.plain }}</div>
+</div>
+<div style="text-align:right;font:600 15px/1 var(--font-heading)">{{ s.valueLabel }}</div>
+</div>
+</sc-for>
+<p style="margin:var(--space-4) 0 0;font-size:10.5px;color:var(--color-neutral-600)">Bars compare mass on a square-root scale, so the small ones stay visible.</p>
+</div>
+</div>
+
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-4)">
+<h4 style="margin:0;font-size:19px">How this hour compares</h4>
+<span style="font-size:11px;color:var(--color-neutral-600)">{{ speciesLabel }} across the day · current hour in dark</span>
+</div>
+<div style="display:flex;align-items:flex-end;gap:4px;height:132px;margin-top:var(--space-6)">
+<sc-for list="{{ hours }}" as="h" hint-placeholder-count="24">
+<div style="flex:1;height:100%;display:flex;flex-direction:column;align-items:center;gap:6px">
+<div style="flex:1;width:100%;display:flex;align-items:flex-end">
+<div style="{{ h.fill }}"></div>
+</div>
+<div style="{{ h.labelStyle }}">{{ h.label }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<div style="display:grid;grid-template-columns:minmax(480px,1fr) minmax(300px,360px);gap:var(--space-8);align-items:stretch">
+<div class="blueprint" style="padding:0;display:flex;flex-direction:column">
+<div style="flex:1">
+<x-import component-from-global-scope="junction-map" from="./junction-map.js" species="{{ species }}" selected="{{ selected }}" hint-size="100%,100%"></x-import>
+</div>
+<div style="border-top:1px solid var(--color-divider);padding:var(--space-3) var(--space-4);display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap">
+<div style="display:flex;align-items:center;gap:8px">
+<span style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Lower</span>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ legend }}" as="l" hint-placeholder-count="6">
+<span style="{{ l.style }}"></span>
+</sc-for>
+</div>
+<span style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Higher</span>
+</div>
+<div style="font-size:11px;color:var(--color-neutral-700)">Each square is one 200 m × 200 m camera cell.</div>
+</div>
+</div>
+
+<div class="blueprint" style="padding:var(--space-6);display:flex;flex-direction:column">
+<h4 style="margin:0 0 var(--space-4);font-size:19px">Junction by junction</h4>
+<div style="flex:1">
+<sc-for list="{{ junctions }}" as="j" hint-placeholder-count="6">
+<div onClick="{{ j.pick }}" style="{{ j.rowStyle }}">
+<span style="{{ j.swatch }}"></span>
+<div>
+<div style="font:600 14px/1.15 var(--font-heading)">{{ j.name }}</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:2px">{{ j.vehLabel }}</div>
+</div>
+<div style="text-align:right">
+<div style="font:600 15px/1 var(--font-heading)">{{ j.valueLabel }}</div>
+<div style="font-size:10px;color:var(--color-neutral-600);margin-top:3px">{{ j.pctLabel }}</div>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</main>
+</sc-if>
+
+<sc-if value="{{ showMethod }}" hint-placeholder-val="{{ true }}">
+<footer style="max-width:1460px;margin:var(--space-8) auto 0;padding:var(--space-6) var(--space-8) 0;border-top:1px solid var(--color-divider)">
+<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:var(--space-6)">
+<div>
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.14em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:var(--space-3)">1 · Count</div>
+<p style="margin:0;font-size:12px;color:var(--color-neutral-700);text-wrap:pretty">A camera at each junction counts every vehicle crossing the 200 m cell and sorts it into one of six categories.</p>
+</div>
+<div>
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.14em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:var(--space-3)">2 · Identify</div>
+<p style="margin:0;font-size:12px;color:var(--color-neutral-700);text-wrap:pretty">The number plate is matched to the public vehicle record for age, fuel, engine standard and whether it is private or commercial.</p>
+</div>
+<div>
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.14em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:var(--space-3)">3 · Distance</div>
+<p style="margin:0;font-size:12px;color:var(--color-neutral-700);text-wrap:pretty">Distance driven comes from survey assumptions: 30–40 km a day for a two-wheeler, 150–200 for an auto, about 400 for a bus.</p>
+</div>
+<div>
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.14em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:var(--space-3)">4 · Multiply</div>
+<p style="margin:0;font-size:12px;color:var(--color-neutral-700);text-wrap:pretty">Each vehicle's distance is multiplied by the emission factor for its class and engine standard, then summed for the hour.</p>
+</div>
+</div>
+<p style="margin:var(--space-6) 0 0;font-size:11px;color:var(--color-neutral-600);max-width:840px;text-wrap:pretty">Figures on this page are modelled, not measured at the tailpipe, and are shown for the sources and emissions stages only. Inventory, concentration and air quality index are outside this page's scope. Values are placeholders pending the survey workbook.</p>
+</footer>
+</sc-if>
+
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;layout&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;map&quot;,&quot;numbers&quot;],&quot;default&quot;:&quot;map&quot;,&quot;tsType&quot;:&quot;'map' | 'numbers'&quot;,&quot;section&quot;:&quot;Layout&quot;},&quot;defaultSpecies&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;pm25&quot;,&quot;pm10&quot;,&quot;nox&quot;,&quot;co&quot;,&quot;voc&quot;,&quot;bc&quot;,&quot;oc&quot;,&quot;so2&quot;],&quot;default&quot;:&quot;pm25&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Data&quot;},&quot;liveUpdates&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Data&quot;},&quot;showMethodNote&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Layout&quot;}}">
+class Component extends DCLogic {
+  state = { species: null, selected: 'csb', layout: null, seed: 0, now: Date.now(), lastTick: Date.now() };
+
+  componentDidMount() {
+    this._clock = setInterval(() => {
+      const live = this.props.liveUpdates !== false;
+      const now = Date.now();
+      if (live && now - this.state.lastTick > 5000) {
+        this.setState({ now, seed: this.state.seed + 1, lastTick: now });
+      } else {
+        this.setState({ now });
+      }
+    }, 1000);
+    this._sel = (e) => this.setState({ selected: e.detail.id });
+    document.addEventListener('junction-select', this._sel);
+  }
+
+  componentWillUnmount() {
+    clearInterval(this._clock);
+    document.removeEventListener('junction-select', this._sel);
+  }
+
+  fmt(v) {
+    if (v >= 10000) return { n: Math.round(v / 1000).toLocaleString('en-IN'), u: 'kg' };
+    if (v >= 1000) return { n: (v / 1000).toFixed(1), u: 'kg' };
+    return { n: Math.round(v).toLocaleString('en-IN'), u: 'g' };
+  }
+
+  short(v) { const f = this.fmt(v); return f.n + ' ' + f.u; }
+
+  jitter(i) { return 1 + 0.028 * Math.sin(this.state.seed * 0.63 + i * 1.71); }
+
+  renderVals() {
+    const D = window.EMISSION_DATA;
+    const BARS = ['#7b1418', '#d8412f', '#ee8b2b', '#f2c53d', '#5fbe4f', '#a9dd7c'];
+    const MUTED = 'var(--color-neutral-600)';
+
+    if (!D) return { isMapFirst: true, isNumFirst: false, showMethod: true };
+
+    const key = this.state.species || this.props.defaultSpecies || 'pm25';
+    const spec = D.species.find(s => s.key === key) || D.species[0];
+    const layout = this.state.layout || this.props.layout || 'map';
+    const isMapFirst = layout === 'map';
+    const total = spec.total * this.jitter(0);
+    const head = this.fmt(total);
+
+    const hr = new Date(this.state.now).getHours();
+    const pad = (n) => String(n).padStart(2, '0');
+    const secsAgo = Math.max(0, Math.round((this.state.now - this.state.lastTick) / 1000));
+
+    // Vehicle classes, ranked by how much of this species they release.
+    const totalVeh = D.classes.reduce((s, c) => s + c.count, 0);
+    const veh = D.classes.map((c, i) => {
+      const share = D.shares[key][c.key];
+      const value = total * share;
+      return { c, share, value, countShare: c.count / totalVeh, intensity: share / (c.count / totalVeh) };
+    }).sort((a, b) => b.value - a.value);
+    const vMax = veh[0].value;
+    const vehicles = veh.map((v, rank) => ({
+      name: v.c.name,
+      countLabel: v.c.count.toLocaleString('en-IN') + ' counted · ' + D.vkt[v.c.key] + ' km/day',
+      valueLabel: this.short(v.value),
+      pctLabel: (v.share * 100).toFixed(1) + '% of total',
+      fill: { position: 'absolute', left: 0, top: 0, bottom: 0, width: (v.value / vMax * 100).toFixed(1) + '%', background: BARS[rank], transition: 'width .5s ease' }
+    }));
+
+    const punch = veh.slice().sort((a, b) => b.intensity - a.intensity)[0];
+    const takeaway = punch.c.name + 's are ' + (punch.countShare * 100).toFixed(1) +
+      '% of the traffic but ' + (punch.share * 100).toFixed(0) + '% of the ' + spec.label +
+      ' — about ' + punch.intensity.toFixed(0) + ' times their share of the road.';
+
+    // Junction cells, ranked.
+    const jr = D.junctions.map(j => ({ j, value: D.junctionValue(j, key, total) }))
+      .sort((a, b) => b.value - a.value);
+    const jSum = jr.reduce((s, x) => s + x.value, 0);
+    const junctions = jr.map((x, rank) => {
+      const on = this.state.selected === x.j.id;
+      return {
+        name: x.j.name,
+        vehLabel: x.j.veh.toLocaleString('en-IN') + ' vehicles/hr',
+        valueLabel: this.short(x.value),
+        pctLabel: (x.value / jSum * 100).toFixed(0) + '% of corridor',
+        pick: () => this.setState({ selected: x.j.id }),
+        swatch: { width: '18px', height: '18px', background: BARS[rank], border: '1px solid ' + (on ? '#ee8b2b' : 'rgba(29,31,32,.4)'), outline: on ? '2px solid #ee8b2b' : 'none', outlineOffset: '1px' },
+        rowStyle: { display: 'grid', gridTemplateColumns: '18px 1fr 84px', gap: 'var(--space-3)', alignItems: 'center', padding: '9px 0', margin: '0 8px', borderTop: '1px solid rgba(29,31,32,.08)', cursor: 'pointer', background: on ? 'rgba(238,139,43,.12)' : 'transparent' }
+      };
+    });
+    const worst = jr[0];
+
+    // Species list — square-root bars so 148 g and 41 kg both read.
+    const sMax = Math.sqrt(Math.max(...D.species.map(s => s.total)));
+    const speciesRows = D.species.map((s, i) => {
+      const on = s.key === key;
+      return {
+        label: s.label,
+        plain: s.plain,
+        valueLabel: this.short(s.total * this.jitter(i + 3)),
+        pick: () => this.setState({ species: s.key }),
+        fill: { position: 'absolute', left: 0, top: 0, bottom: 0, width: (Math.sqrt(s.total) / sMax * 100).toFixed(1) + '%', background: on ? '#7b1418' : '#a9dd7c' },
+        rowStyle: { display: 'grid', gridTemplateColumns: '58px 1fr 84px', gap: 'var(--space-4)', alignItems: 'center', padding: '10px 0', margin: '0 8px', borderTop: '1px solid rgba(29,31,32,.08)', cursor: 'pointer', background: on ? 'rgba(238,139,43,.12)' : 'transparent' }
+      };
+    });
+
+    const speciesTabs = D.species.map(s => {
+      const on = s.key === key;
+      return {
+        label: s.label,
+        pick: () => this.setState({ species: s.key }),
+        style: { font: '600 13px/1 var(--font-heading)', letterSpacing: '.02em', padding: '8px 13px', cursor: 'pointer', border: '1px solid ' + (on ? '#ee8b2b' : 'var(--color-divider)'), background: on ? '#ee8b2b' : 'transparent', color: on ? 'var(--color-bg)' : 'var(--color-text)', borderRadius: 0 }
+      };
+    });
+
+    const dMax = Math.max(...D.diurnal);
+    const hours = D.diurnal.map((v, i) => {
+      const on = i === hr;
+      return {
+        label: pad(i),
+        fill: { width: '100%', height: (v / dMax * 100).toFixed(1) + '%', background: on ? '#7b1418' : '#a9dd7c', border: on ? 'none' : '1px solid rgba(29,31,32,.06)' },
+        labelStyle: { font: (on ? '600' : '400') + ' 9.5px/1 var(--font-body)', color: on ? 'var(--color-text)' : MUTED }
+      };
+    });
+
+    const btn = (on) => ({ font: '600 12.5px/1 var(--font-heading)', padding: '8px 14px', cursor: 'pointer', borderRadius: 0, border: '1px solid ' + (on ? '#ee8b2b' : 'var(--color-divider)'), background: on ? '#ee8b2b' : 'transparent', color: on ? 'var(--color-bg)' : 'var(--color-text)' });
+
+    const stages = [
+      { label: 'SOURCES · TRANSPORT', on: true },
+      { label: 'EMISSIONS', on: true }
+    ];
+
+    return {
+      isMapFirst, isNumFirst: !isMapFirst,
+      showMethod: this.props.showMethodNote !== false,
+      species: key,
+      selected: this.state.selected,
+      speciesLabel: spec.label,
+      speciesPlain: spec.label + ' — ' + spec.plain.charAt(0).toLowerCase() + spec.plain.slice(1) + '.',
+      headlineNum: head.n,
+      headlineUnit: head.u === 'kg' ? 'kilograms' : 'grams',
+      headlineSay: 'of ' + spec.label + ' put into the air along Outer Ring Road in the last hour, from six junctions we watch.',
+      vehCount: totalVeh.toLocaleString('en-IN'),
+      worstName: worst.j.name,
+      worstShare: (worst.value / jSum * 100).toFixed(0) + '%',
+      worstLine: this.short(worst.value) + ' this hour · ' + (worst.value / jSum * 100).toFixed(0) + '% of the corridor',
+      hourWindow: pad(hr) + ':00 – ' + pad((hr + 1) % 24) + ':00',
+      liveLabel: this.props.liveUpdates === false ? 'Snapshot · not updating' : 'Live · refreshed ' + secsAgo + 's ago',
+      liveDotStyle: { width: '7px', height: '7px', background: this.props.liveUpdates === false ? MUTED : '#ee8b2b', animation: this.props.liveUpdates === false ? 'none' : 'pulse 2s ease-in-out infinite' },
+      vehicles, takeaway, junctions, speciesRows, speciesTabs, hours,
+      legend: D.ramp.map(c => ({ style: { width: '22px', height: '11px', background: c, border: '1px solid rgba(29,31,32,.22)' } })),
+      pipeline: stages.map(s => ({
+        label: s.label,
+        style: { font: '600 10px/1 var(--font-heading)', letterSpacing: '.11em', padding: '7px 11px', whiteSpace: 'nowrap', background: s.on ? '#7b1418' : 'transparent', color: s.on ? 'var(--color-bg)' : MUTED, border: s.on ? '1px solid #7b1418' : '1px dashed rgba(29,31,32,.24)' }
+      })),
+      pickMapFirst: () => this.setState({ layout: 'map' }),
+      pickNumFirst: () => this.setState({ layout: 'numbers' }),
+      mapFirstBtn: btn(isMapFirst),
+      numFirstBtn: btn(!isMapFirst)
+    };
+  }
+}
+
+</script>
+</body>
+</html>

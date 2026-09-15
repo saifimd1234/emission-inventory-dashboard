@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="industry.css">
+<script src="emission-data.js"></script>
+<script src="inventory-data.js"></script>
+<style>
+body { margin: 0; }
+a { color: var(--color-accent-700); }
+a:hover { color: var(--color-accent-900); }
+input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; height: 14px; }
+input[type=range]::-webkit-slider-runnable-track { height: 3px; background: transparent; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: var(--color-accent-600); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(29,31,32,.28); cursor: pointer; }
+input[type=range]::-moz-range-track { height: 3px; background: transparent; }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--color-accent-600); border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(29,31,32,.28); cursor: pointer; }
+</style>
+</helmet>
+
+<div style="min-height:100vh;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);font-size:13px;padding-bottom:var(--space-8);font-variant-numeric:tabular-nums;--color-accent:#7a2331;--color-accent-2:#2f5d3d;--color-accent-100:#f7ebec;--color-accent-200:#ecd1d5;--color-accent-300:#d9a3ab;--color-accent-400:#bf6f7c;--color-accent-500:#a1495a;--color-accent-600:#83313f;--color-accent-700:#671f2c;--color-accent-800:#4a1620;--color-accent-900:#300f16;--color-accent-2-100:#ecf2ec;--color-accent-2-200:#cfe0cf;--color-accent-2-300:#a3c4a5;--color-accent-2-400:#74a377;--color-accent-2-500:#4f8353;--color-accent-2-600:#3a6a3f;--color-accent-2-700:#2b5230;--color-accent-2-800:#1f3b23;--color-accent-2-900:#152818;">
+
+<header style="border-bottom:1px solid var(--color-divider)">
+<div style="max-width:1500px;margin:0 auto;padding:var(--space-6) var(--space-8) var(--space-3)">
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.16em;text-transform:uppercase;color:var(--color-accent-700)">Reading guide</div>
+<div style="font:600 25px/1 var(--font-heading);letter-spacing:.01em;margin-top:8px">HOW TO READ THE EMISSION INVENTORY</div>
+<div style="font-size:12px;color:var(--color-neutral-700);margin-top:6px;max-width:900px;text-wrap:pretty">Every card and table from the admin dashboard, paired with a plain explanation of what it shows, which species and units it's in, and how the number is built. Numbers below are live — switch species or basis, or move a lever, and both sides update together.</div>
+</div>
+<div style="max-width:1500px;margin:0 auto;padding:0 var(--space-8) var(--space-4);display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap;border-top:1px solid var(--color-divider);padding-top:var(--space-3)">
+<div style="display:flex;align-items:center;gap:var(--space-3)">
+<span style="font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-neutral-600)">Species</span>
+<div style="display:flex;gap:2px;flex-wrap:wrap">
+<sc-for list="{{ speciesTabs }}" as="s" hint-placeholder-count="8">
+<button type="button" onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button>
+</sc-for>
+</div>
+</div>
+<div style="display:flex;align-items:center;gap:var(--space-3);flex-wrap:wrap">
+<span style="font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-neutral-600)">Basis</span>
+<div style="display:flex;gap:2px;flex-wrap:wrap">
+<sc-for list="{{ unitTabs }}" as="u" hint-placeholder-count="4">
+<button type="button" onClick="{{ u.pick }}" style="{{ u.style }}">{{ u.label }}</button>
+</sc-for>
+</div>
+</div>
+<div style="margin-left:auto;flex:1 1 260px;min-width:260px;font-size:11px;color:var(--color-neutral-700);max-width:420px;text-wrap:pretty">{{ speciesNote }}</div>
+</div>
+</header>
+
+<main style="max-width:1500px;margin:0 auto;padding:var(--space-6) var(--space-8) 0;display:flex;flex-direction:column;gap:var(--space-8)">
+
+<section>
+<h4 style="margin:0 0 var(--space-4);font-size:19px">1 · The KPI strip</h4>
+<div style="display:flex;flex-direction:column;gap:var(--space-3)">
+<sc-for list="{{ kpis }}" as="k" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:260px 1fr;gap:var(--space-6);align-items:stretch">
+<div class="blueprint" style="padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-3)">
+<div style="font:600 9.5px/1.2 var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">{{ k.kicker }}</div>
+<sc-if value="{{ k.filter }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;gap:3px;flex-wrap:wrap;margin-top:6px">
+<sc-for list="{{ k.filter }}" as="fs" hint-placeholder-count="5">
+<button type="button" onClick="{{ fs.pick }}" style="{{ fs.style }}">{{ fs.label }}</button>
+</sc-for>
+</div>
+</sc-if>
+<div style="margin-top:auto">
+<div style="display:flex;align-items:baseline;flex-wrap:wrap;gap:5px 6px">
+<span style="font:600 30px/1 var(--font-heading);letter-spacing:-.01em;white-space:nowrap">{{ k.value }}</span>
+<span style="font:600 12px/1.2 var(--font-heading);color:var(--color-neutral-700);white-space:nowrap">{{ k.unit }}</span>
+</div>
+<div style="font-size:10.5px;line-height:1.35;color:var(--color-neutral-700);margin-top:6px;text-wrap:pretty">{{ k.sub }}</div>
+</div>
+</div>
+<div style="background:var(--color-accent-2-100);border:1px solid var(--color-accent-2-300);padding:var(--space-4) var(--space-6)">
+<div style="font:600 17px/1.25 var(--font-heading);text-align:left;color:var(--color-accent-2-900);margin-bottom:var(--space-3)">{{ k.explainTitle }}</div>
+<p style="margin:0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">{{ k.explainBody }}</p>
+</div>
+</div>
+</sc-for>
+</div>
+</section>
+
+<section>
+<h4 style="margin:0 0 var(--space-4);font-size:19px">2 · Source apportionment</h4>
+<div style="display:grid;grid-template-columns:1.5fr 1fr;gap:var(--space-6);align-items:stretch">
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-bottom:var(--space-4)">Six classes × five engine stages · {{ unitLabel }} · cells shaded by mass</div>
+<div style="display:grid;grid-template-columns:126px repeat(5,1fr) 72px 46px;gap:1px;align-items:end">
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding:0 0 6px 2px">Class</div>
+<sc-for list="{{ stageHead }}" as="s" hint-placeholder-count="5">
+<div style="padding:0 0 6px 4px">
+<div style="font:600 10.5px/1.1 var(--font-heading);color:var(--color-text)">{{ s.label }}</div>
+</div>
+</sc-for>
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding:0 0 6px;text-align:right">Total</div>
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding:0 0 6px;text-align:right">%</div>
+</div>
+<sc-for list="{{ matrixRows }}" as="r" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:126px repeat(5,1fr) 72px 46px;gap:1px;align-items:stretch;margin-bottom:1px">
+<div style="padding:6px 2px;display:flex;flex-direction:column;justify-content:center">
+<div style="font:600 12.5px/1.1 var(--font-heading)">{{ r.name }}</div>
+<div style="font-size:9px;color:var(--color-neutral-600);margin-top:2px">{{ r.countLabel }}</div>
+</div>
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="5">
+<div style="{{ c.style }}" title="{{ c.title }}">{{ c.label }}</div>
+</sc-for>
+<div style="display:flex;align-items:center;justify-content:flex-end;font:600 12.5px/1 var(--font-heading);padding-right:2px">{{ r.totalLabel }}</div>
+<div style="display:flex;align-items:center;justify-content:flex-end;font-size:10.5px;color:var(--color-neutral-700)">{{ r.shareLabel }}</div>
+</div>
+</sc-for>
+<p style="margin:var(--space-4) 0 0;padding-top:var(--space-4);border-top:1px solid var(--color-divider);font-size:12px;color:var(--color-neutral-800);text-wrap:pretty">{{ apportionRead }}</p>
+</div>
+<div style="background:var(--color-accent-2-100);border:1px solid var(--color-accent-2-300);padding:var(--space-6)">
+<div style="font:600 17px/1.25 var(--font-heading);text-align:left;color:var(--color-accent-2-900);margin-bottom:var(--space-3)">What this table is</div>
+<p style="margin:var(--space-2) 0 0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">Every gram of {{ speciesLabel }} traced back to which vehicle class released it and at which engine stage. Rows are the six vehicle classes, ranked by their total contribution this hour — not by how many of them were counted. Columns are the five engine stages a vehicle in that class can be in.</p>
+<p style="margin:var(--space-3) 0 0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">Species &amp; basis: values are {{ speciesLabel }} in {{ unitLabel }}. Cell shading is relative to the single largest class-stage cell on the page, so it re-scales when you switch species. The right two columns are the row's total mass and its share of the corridor total.</p>
+<div style="margin-top:var(--space-4);display:flex;flex-direction:column;gap:var(--space-2)">
+<sc-for list="{{ stageDefs }}" as="d" hint-placeholder-count="5">
+<div style="display:grid;grid-template-columns:74px 1fr;gap:var(--space-2)">
+<div style="font:600 11px/1.3 var(--font-heading);color:var(--color-accent-2-900)">{{ d.label }}</div>
+<div style="font-size:11px;color:var(--color-accent-2-800)">{{ d.note }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+</section>
+
+<section>
+<h4 style="margin:0 0 var(--space-4);font-size:19px">3 · Control levers</h4>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-6);align-items:stretch">
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:baseline;gap:var(--space-3);margin-bottom:var(--space-4)">
+<div style="font-size:10.5px;color:var(--color-neutral-600)">Each lever changes the fleet mix or the volume, then the model re-runs. Nothing is saved.</div>
+<button type="button" onClick="{{ resetLevers }}" style="{{ resetBtn }}">Reset</button>
+</div>
+<sc-for list="{{ leverRows }}" as="l" hint-placeholder-count="4">
+<div style="padding:var(--space-3) 0;border-top:1px solid rgba(29,31,32,.08)">
+<div style="display:flex;align-items:baseline;gap:var(--space-3)">
+<div style="font:600 13px/1.15 var(--font-heading);flex:1">{{ l.label }}</div>
+<div style="font:600 14px/1 var(--font-heading);color:var(--color-accent-700);width:48px;text-align:right">{{ l.valueLabel }}</div>
+</div>
+<div style="position:relative;height:14px;margin:5px 0 3px">
+<div style="position:absolute;left:0;right:0;top:50%;height:3px;transform:translateY(-50%);background:rgba(29,31,32,.12);border-radius:2px"></div>
+<div style="{{ l.fillStyle }}"></div>
+<input type="range" min="{{ l.min }}" max="{{ l.max }}" step="{{ l.step }}" value="{{ l.value }}" onChange="{{ l.set }}" style="position:absolute;inset:0;width:100%;height:14px;margin:0;cursor:pointer">
+</div>
+<div style="font-size:10.5px;color:var(--color-neutral-800)">{{ l.abateLabel }}</div>
+</div>
+</sc-for>
+<div style="margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-divider);display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4)">
+<div>
+<div style="font:600 15px/1 var(--font-heading)">{{ baselineLabel }}</div>
+<div style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:4px">Baseline</div>
+</div>
+<div>
+<div style="font:600 15px/1 var(--font-heading);color:var(--color-accent-800)">{{ scenarioTotalLabel }}</div>
+<div style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:4px">With levers</div>
+</div>
+</div>
+</div>
+<div style="background:var(--color-accent-2-100);border:1px solid var(--color-accent-2-300);padding:var(--space-6)">
+<div style="font:600 17px/1.25 var(--font-heading);text-align:left;color:var(--color-accent-2-900);margin-bottom:var(--space-3)">What a lever does</div>
+<p style="margin:var(--space-2) 0 0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">A lever is a what-if, not a real intervention. Moving it edits the fleet mix or the vehicle count fed into the model above, then everything — KPIs, apportionment, factors — is recalculated live against that edited fleet. Reset puts every lever back to zero and returns to the measured baseline.</p>
+<div style="margin-top:var(--space-4);display:flex;flex-direction:column;gap:var(--space-3)">
+<sc-for list="{{ leverDefs }}" as="d" hint-placeholder-count="4">
+<div>
+<div style="font:600 12px/1.3 var(--font-heading);color:var(--color-accent-2-900)">{{ d.label }}</div>
+<div style="font-size:11px;color:var(--color-accent-2-800);margin-top:2px">{{ d.note }}</div>
+</div>
+</sc-for>
+</div>
+<p style="margin:var(--space-4) 0 0;padding-top:var(--space-3);border-top:1px solid var(--color-accent-2-300);font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">{{ overlapNote }}</p>
+</div>
+</div>
+</section>
+
+<section>
+<h4 style="margin:0 0 var(--space-4);font-size:19px">4 · Emission factors in force</h4>
+<div style="display:grid;grid-template-columns:1.6fr 1fr;gap:var(--space-6);align-items:stretch">
+<div class="blueprint" style="padding:var(--space-6);overflow:auto">
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-bottom:var(--space-4)">Fleet-weighted, g/km, under the current lever settings · selected species column highlighted</div>
+<div style="display:grid;grid-template-columns:110px repeat(8,58px) 72px;gap:1px">
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px">Class</div>
+<sc-for list="{{ efHead }}" as="h" hint-placeholder-count="8">
+<div style="{{ h.style }}">{{ h.label }}</div>
+</sc-for>
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">VKT km/day</div>
+</div>
+<sc-for list="{{ efRows }}" as="r" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:110px repeat(8,58px) 72px;gap:1px;border-top:1px solid rgba(29,31,32,.08)">
+<div style="padding:7px 0;font:600 12px/1.1 var(--font-heading)">{{ r.name }}</div>
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="8">
+<div style="{{ c.style }}">{{ c.label }}</div>
+</sc-for>
+<div style="padding:7px 0;text-align:right;font-size:11px;color:var(--color-neutral-800)">{{ r.vktLabel }}</div>
+</div>
+</sc-for>
+<div style="margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-divider);font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Stage multiplier on {{ speciesLabel }}</div>
+<div style="display:flex;gap:var(--space-4);flex-wrap:wrap;margin-top:var(--space-3)">
+<sc-for list="{{ stageHead2 }}" as="s" hint-placeholder-count="5">
+<div style="min-width:110px">
+<div style="font:600 12.5px/1 var(--font-heading)">{{ s.label }} <span style="color:var(--color-accent-700)">{{ s.multLabel }}</span></div>
+</div>
+</sc-for>
+</div>
+</div>
+<div style="background:var(--color-accent-2-100);border:1px solid var(--color-accent-2-300);padding:var(--space-6)">
+<div style="font:600 17px/1.25 var(--font-heading);text-align:left;color:var(--color-accent-2-900);margin-bottom:var(--space-3)">What a factor is</div>
+<p style="margin:var(--space-2) 0 0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">An emission factor is grams of a pollutant released per kilometre driven, for one vehicle class at one engine stage. This table shows the fleet-weighted factor: for each class, the BS-IV base factor multiplied by each engine stage's mix share and stage multiplier, summed across stages — so it reflects the age mix currently in the fleet, including whatever the levers above have changed.</p>
+<p style="margin:var(--space-3) 0 0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">Species &amp; basis: every column is a different pollutant, all in g/km; the {{ speciesLabel }} column is highlighted because it's what the rest of the page is keyed to. VKT km/day is the assumed daily distance for that class, carried from the activity table below, not measured hourly.</p>
+<p style="margin:var(--space-3) 0 0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">The "stage multiplier" row is the ratio of each engine stage's factor to the BS-IV reference (×1.00), for whichever species is selected. A pre-BS-IV vehicle emitting {{ preMultLabel }} the BS-IV rate is why an old fleet can dominate the apportionment table above even with fewer vehicles.</p>
+</div>
+</div>
+</section>
+
+<section>
+<h4 style="margin:0 0 var(--space-4);font-size:19px">5 · Activity data and assumptions</h4>
+<div style="display:grid;grid-template-columns:1.4fr 1fr;gap:var(--space-6);align-items:stretch">
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-bottom:var(--space-4)">Counts are measured; distances are assumed</div>
+<div style="display:grid;grid-template-columns:98px 70px 68px 76px 1fr;gap:var(--space-3)">
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px">Class</div>
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">Count/hr</div>
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">Veh-km/hr</div>
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">Share of km</div>
+<div style="font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px">Distance source</div>
+</div>
+<sc-for list="{{ activityRows }}" as="a" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:98px 70px 68px 76px 1fr;gap:var(--space-3);align-items:center;padding:7px 0;border-top:1px solid rgba(29,31,32,.08)">
+<div>
+<div style="font:600 12px/1.1 var(--font-heading)">{{ a.name }}</div>
+<div style="font-size:9px;color:var(--color-neutral-600);margin-top:2px">{{ a.deltaLabel }}</div>
+</div>
+<div style="text-align:right;font-size:11.5px">{{ a.countLabel }}</div>
+<div style="text-align:right;font-size:11.5px">{{ a.vehKmLabel }}</div>
+<div style="text-align:right;font-size:11.5px;color:var(--color-neutral-800)">{{ a.shareLabel }}</div>
+<div style="font-size:10px;color:var(--color-neutral-700);text-wrap:pretty">{{ a.source }}</div>
+</div>
+</sc-for>
+</div>
+<div style="background:var(--color-accent-2-100);border:1px solid var(--color-accent-2-300);padding:var(--space-6)">
+<div style="font:600 17px/1.25 var(--font-heading);text-align:left;color:var(--color-accent-2-900);margin-bottom:var(--space-3)">Measured vs assumed</div>
+<p style="margin:var(--space-2) 0 0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">"Count/hr" is the one number in this whole page that comes straight from a camera: vehicles of that class crossing the corridor in the current hour. "Veh-km/hr" is not measured — it's that count multiplied by {{ corridorKmLabel }}, the length of road actually under camera, which is why it changes with the count but never with a separate distance reading.</p>
+<p style="margin:var(--space-3) 0 0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">"Distance source" names where the per-vehicle daily distance assumption for the class-level VKT/day figure (used in the factors table) comes from — a household survey band, an operator interview, or a schedule. Those figures feed the city-wide run, not the corridor-hour numbers here, which is why the footnote separates them.</p>
+<p style="margin:var(--space-3) 0 0;font-size:12px;color:var(--color-accent-2-800);text-wrap:pretty">"Share of km" is each class's share of total vehicle-kilometres this hour — the activity weighting that, multiplied by the emission factor for the selected species, produces the apportionment table above.</p>
+</div>
+</div>
+</section>
+
+<footer style="margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-divider)">
+<p style="margin:0;font-size:10.5px;color:var(--color-neutral-600);max-width:1000px;text-wrap:pretty">This page mirrors the admin dashboard's model exactly — same data, same levers — laid out so each element sits next to its own explanation. Every figure is a placeholder in the shape of the real model, pending the survey workbook and an agreed emission factor set.</p>
+</footer>
+
+</main>
+</div>
+
+</x-dc>
+<script type="text/x-dc" data-dc-script>
+class Component extends DCLogic {
+  state = { species: null, unit: null, burdenStage: null, levers: { ev2w: 0, scrap: 0, modal: 0, hcv: 0, traffic: 0 } };
+
+  componentDidMount() {
+    this._poll = setInterval(() => {
+      if (window.EMISSION_DATA && window.INVENTORY) { clearInterval(this._poll); this._poll = null; this.forceUpdate(); }
+    }, 150);
+  }
+  componentWillUnmount() { clearInterval(this._poll); }
+
+  fleet(L) {
+    const D = window.EMISSION_DATA, V = window.INVENTORY, out = {};
+    D.classes.forEach(c => {
+      const m = Object.assign({}, V.mix[c.key]);
+      let count = c.count;
+      if (c.key === '2w' && L.ev2w) {
+        const take = Math.min(m.pre + m.bs4, L.ev2w / 100);
+        const fromPre = Math.min(m.pre, take);
+        m.pre -= fromPre; m.bs4 -= (take - fromPre); m.ev += take;
+      }
+      if (L.scrap) { const mv = m.pre * (L.scrap / 100); m.pre -= mv; m.bs6 += mv; }
+      if (c.key === 'car' && L.modal) count = c.count * (1 - L.modal / 100);
+      if (c.key === 'hcv' && L.hcv) count = c.count * (1 - L.hcv / 100);
+      out[c.key] = { count, mix: m };
+    });
+    if (L.modal) {
+      const removed = D.classes.find(c => c.key === 'car').count * (L.modal / 100);
+      out.bus.count += removed * (1.3 / 45);
+    }
+    if (L.traffic) {
+      Object.keys(out).forEach(k => { out[k].count *= (1 + L.traffic / 100); });
+    }
+    return out;
+  }
+
+  emit(fleet, key) {
+    const D = window.EMISSION_DATA, V = window.INVENTORY, km = V.corridorKm;
+    const cells = {}, byClass = {}, byStage = {};
+    let total = 0, vehKm = 0, preCount = 0, allCount = 0;
+    V.stages.forEach(s => { byStage[s.key] = 0; });
+    D.classes.forEach(c => {
+      const f = fleet[c.key], row = {};
+      vehKm += f.count * km; allCount += f.count; preCount += f.count * f.mix.pre;
+      let ct = 0;
+      V.stages.forEach(s => {
+        const g = f.count * f.mix[s.key] * km * V.ef[c.key][key] * V.stageMult[s.key][key];
+        row[s.key] = g; ct += g; total += g; byStage[s.key] += g;
+      });
+      cells[c.key] = row; byClass[c.key] = ct;
+    });
+    return { cells, byClass, byStage, total, vehKm, allCount, preShare: allCount ? preCount / allCount : 0 };
+  }
+
+  mass(g) {
+    if (g >= 1e6) return (g / 1e6).toFixed(2) + ' t';
+    if (g >= 1e4) return Math.round(g / 1000).toLocaleString('en-IN') + ' kg';
+    if (g >= 1000) return (g / 1000).toFixed(1) + ' kg';
+    if (g >= 10) return Math.round(g).toString() + ' g';
+    if (g >= 1) return g.toFixed(1) + ' g';
+    return g > 0 ? g.toFixed(2) + ' g' : '0';
+  }
+
+  conv(unit, ctx) {
+    const self = this;
+    return function (g) {
+      if (unit === 'pct') return ctx.total ? (g / ctx.total * 100).toFixed(1) + '%' : '—';
+      if (unit === 'vkt') return ctx.vehKm ? (g / ctx.vehKm).toFixed(3) : '—';
+      if (unit === 'day') {
+        const kg = g * ctx.dayFactor / 1000;
+        if (kg >= 1000) return (kg / 1000).toFixed(2) + ' t';
+        if (kg >= 100) return Math.round(kg).toLocaleString('en-IN') + ' kg';
+        return kg.toFixed(1) + ' kg';
+      }
+      return self.mass(g);
+    };
+  }
+
+  renderVals() {
+    const D = window.EMISSION_DATA, V = window.INVENTORY;
+    const RAMP = ['#e6f4ea', '#c3e6b0', '#e9e17a', '#f0b559', '#e8823f', '#d94f30', '#a81f1f'];
+    const MUTED = 'var(--color-neutral-600)';
+    if (!D || !V) return {};
+
+    const key = this.state.species || 'pm25';
+    const unit = this.state.unit || 'hr';
+    const spec = D.species.find(s => s.key === key) || D.species[0];
+    const L = this.state.levers;
+    const on = L.ev2w || L.scrap || L.modal || L.hcv || L.traffic;
+    const burdenStage = this.state.burdenStage || 'pre';
+
+    const base = this.emit(this.fleet({ ev2w: 0, scrap: 0, modal: 0, hcv: 0, traffic: 0 }), key);
+    const cal = base.total ? spec.total / base.total : 1;
+    const run = this.emit(this.fleet(L), key);
+    const hr = new Date().getHours();
+    const dSum = D.diurnal.reduce((a, b) => a + b, 0);
+    const dayFactor = D.diurnal[hr] ? dSum / D.diurnal[hr] : 24;
+
+    const total = run.total * cal, baseTotal = base.total * cal;
+    const ctx = { total, vehKm: run.vehKm, dayFactor };
+    const f = this.conv(unit, ctx);
+    const unitLabel = { hr: 'g/hr', day: 'kg/day', vkt: 'g/veh-km', pct: '% share' }[unit];
+    const heat = (t) => RAMP[Math.min(RAMP.length - 1, Math.floor(Math.max(0, Math.min(1, t)) * RAMP.length * 0.999))];
+    const ink = (t) => (t > 0.55 ? '#f2f2f3' : 'var(--color-text)');
+
+    const clsTotals = D.classes.map(c => ({ c, v: run.byClass[c.key] * cal })).sort((a, b) => b.v - a.v);
+    let cellMax = 0;
+    D.classes.forEach(c => V.stages.forEach(s => { cellMax = Math.max(cellMax, run.cells[c.key][s.key] * cal); }));
+    const scenFleet = this.fleet(L);
+
+    const matrixRows = clsTotals.map(x => ({
+      name: x.c.name,
+      countLabel: Math.round(scenFleet[x.c.key].count).toLocaleString('en-IN') + ' counted',
+      totalLabel: f(x.v),
+      shareLabel: (x.v / total * 100).toFixed(1) + '%',
+      cells: V.stages.map(s => {
+        const g = run.cells[x.c.key][s.key] * cal;
+        const t = cellMax ? g / cellMax : 0;
+        return {
+          label: g > 0 ? f(g) : '—',
+          title: x.c.name + ' · ' + s.label + ' · ' + f(g),
+          style: { padding: '7px 6px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: heat(t), color: ink(t), font: '600 11px/1 var(--font-heading)' }
+        };
+      })
+    }));
+
+    const topCls = clsTotals[0];
+    const topCountShare = scenFleet[topCls.c.key].count / run.allCount;
+    const preEmShare = run.byStage.pre / run.total;
+    const apportionRead = topCls.c.name + 's are ' + (topCountShare * 100).toFixed(0) + '% of the counted traffic and ' +
+      (topCls.v / total * 100).toFixed(0) + '% of the ' + spec.label + '. Pre-BS-IV vehicles are ' +
+      (run.preShare * 100).toFixed(0) + '% of the fleet and ' + (preEmShare * 100).toFixed(0) + '% of it.';
+
+    const marg = {};
+    V.levers.forEach(l => {
+      const only = { ev2w: 0, scrap: 0, modal: 0, hcv: 0, traffic: 0 };
+      only[l.key] = L[l.key];
+      marg[l.key] = (base.total - this.emit(this.fleet(only), key).total) * cal;
+    });
+    const combined = baseTotal - total;
+    const fillStyle = (val, min, max) => {
+      const center = (0 - min) / (max - min) * 100;
+      const pos = (val - min) / (max - min) * 100;
+      return { position: 'absolute', left: Math.min(center, pos) + '%', right: (100 - Math.max(center, pos)) + '%', top: '50%', height: '3px', transform: 'translateY(-50%)', background: val >= 0 ? 'var(--color-accent-600)' : '#7a7a7d', borderRadius: '2px' };
+    };
+    const leverRows = V.levers.map(l => ({
+      label: l.label, value: L[l.key], max: l.max, min: l.min || 0, step: l.step,
+      valueLabel: (l.min < 0 && L[l.key] > 0 ? '+' : '') + L[l.key] + '%',
+      fillStyle: fillStyle(L[l.key], l.min || 0, l.max),
+      set: (e) => this.setState({ levers: Object.assign({}, this.state.levers, { [l.key]: Number(e.target.value) }) }),
+      abateLabel: !L[l.key] ? 'not applied' : (marg[l.key] >= 0 ? 'saves ' + f(Math.abs(marg[l.key])) + ' applied alone' : 'adds ' + f(Math.abs(marg[l.key])) + ' applied alone')
+    }));
+    const margSum = V.levers.reduce((s, l) => s + marg[l.key], 0);
+    const overlapNote = !on
+      ? 'No measure applied right now — move a slider to see the combined-effect numbers change.'
+      : 'Applied one at a time the levers above save ' + f(Math.abs(margSum)) + '. Applied together they save ' + f(Math.abs(combined)) + ' — the gap is overlap, where two measures act on the same vehicles twice.';
+
+    const efHead = D.species.map(s => ({
+      label: s.label,
+      style: { fontSize: '9px', letterSpacing: '.09em', textTransform: 'uppercase', paddingBottom: '6px', textAlign: 'right', color: s.key === key ? 'var(--color-accent-800)' : MUTED, fontWeight: s.key === key ? 700 : 400 }
+    }));
+    const efRows = D.classes.map(c => ({
+      name: c.name,
+      vktLabel: String(V.vktDay[c.key]),
+      cells: D.species.map(s => {
+        let ef = 0;
+        V.stages.forEach(st => { ef += scenFleet[c.key].mix[st.key] * V.ef[c.key][s.key] * V.stageMult[st.key][s.key]; });
+        return {
+          label: ef >= 1 ? ef.toFixed(2) : ef.toFixed(3),
+          style: { padding: '7px 0', textAlign: 'right', fontSize: '11px', background: s.key === key ? 'var(--color-accent-100)' : 'transparent', color: s.key === key ? 'var(--color-accent-900)' : 'var(--color-neutral-800)' }
+        };
+      })
+    }));
+    const stageHead = V.stages.map(s => ({ label: s.label }));
+    const stageHead2 = V.stages.map(s => ({ label: s.label, multLabel: '×' + V.stageMult[s.key][key].toFixed(2) }));
+    const stageDefs = V.stages.map(s => ({ label: s.label, note: s.note }));
+    const leverDefs = V.levers.map(l => ({ label: l.label, note: l.note }));
+
+    const totVehKm = run.vehKm;
+    const activityRows = D.classes.map(c => {
+      const cnt = scenFleet[c.key].count, d = cnt - c.count;
+      return {
+        name: c.name,
+        countLabel: Math.round(cnt).toLocaleString('en-IN'),
+        vehKmLabel: Math.round(cnt * V.corridorKm).toLocaleString('en-IN'),
+        shareLabel: (cnt * V.corridorKm / totVehKm * 100).toFixed(1) + '%',
+        deltaLabel: Math.abs(d) < 1 ? 'measured' : (d > 0 ? '+' : '−') + Math.round(Math.abs(d)).toLocaleString('en-IN') + ' from levers',
+        source: V.vktSource[c.key]
+      };
+    });
+
+    const btn = (act) => ({ font: '600 12px/1 var(--font-heading)', padding: '7px 11px', cursor: 'pointer', borderRadius: 0, whiteSpace: 'nowrap', border: '1px solid ' + (act ? 'var(--color-accent-600)' : 'var(--color-divider)'), background: act ? 'var(--color-accent-600)' : 'transparent', color: act ? '#fff' : 'var(--color-text)' });
+    const sbtn = (act) => ({ font: '600 9px/1 var(--font-heading)', letterSpacing: '.03em', padding: '3px 6px', cursor: 'pointer', borderRadius: 0, whiteSpace: 'nowrap', border: '1px solid ' + (act ? 'var(--color-accent-600)' : 'var(--color-divider)'), background: act ? 'var(--color-accent-600)' : 'transparent', color: act ? '#fff' : 'var(--color-neutral-700)' });
+
+    const stageDef = V.stages.find(s => s.key === burdenStage) || V.stages[0];
+    const stageCount = D.classes.reduce((s, c) => s + scenFleet[c.key].count * scenFleet[c.key].mix[burdenStage], 0);
+    const stageCountShare = run.allCount ? stageCount / run.allCount : 0;
+    const stageEmShare = run.total ? run.byStage[burdenStage] / run.total : 0;
+
+    const kpis = [
+      {
+        kicker: 'Corridor total, ' + spec.label, value: f(total).split(' ')[0], unit: unitLabel,
+        sub: on ? 'with the levers as set' : 'baseline, no measures applied',
+        explainTitle: 'Corridor total',
+        explainBody: 'The total mass of ' + spec.label + ' released by all traffic in the corridor this hour, under the current lever settings. Species: ' + spec.label + ' — ' + spec.plain.charAt(0).toLowerCase() + spec.plain.slice(1) + '. Basis: shown in ' + unitLabel + '; switch Basis above to see the same total as kg/day, g/veh-km or a % share.'
+      },
+      {
+        kicker: 'Fleet-weighted factor', value: (total / run.vehKm).toFixed(3), unit: 'g/veh-km',
+        sub: 'across all classes and stages',
+        explainTitle: 'Fleet-weighted factor',
+        explainBody: 'Grams of ' + spec.label + ' per vehicle-kilometre, averaged across all six classes and five engine stages, weighted by how much each contributes to this hour\u2019s traffic. It is simply the corridor total divided by total vehicle-km, so it shifts with both fleet mix and lever settings, not just with volume.'
+      },
+      {
+        kicker: 'Largest contributor', value: topCls.c.short, unit: (topCls.v / total * 100).toFixed(0) + '%',
+        sub: topCls.c.name + ', ' + (topCountShare * 100).toFixed(0) + '% of vehicles counted',
+        explainTitle: 'Largest contributor',
+        explainBody: 'Which of the six classes contributes the most ' + spec.label + ' mass this hour, and what share of counted traffic that class actually represents. A class can dominate emissions while being a minority of vehicles on the road — see the apportionment table below.'
+      },
+      {
+        kicker: stageDef.label + ' burden', value: (stageEmShare * 100).toFixed(0), unit: '% of mass',
+        sub: 'from ' + (stageCountShare * 100).toFixed(0) + '% of the vehicles',
+        filter: V.stages.map(s => ({ label: s.label, pick: () => this.setState({ burdenStage: s.key }), style: sbtn(s.key === burdenStage) })),
+        explainTitle: stageDef.label + ' burden',
+        explainBody: 'The share of ' + spec.label + ' mass coming from ' + stageDef.label + ' vehicles (' + stageDef.note.toLowerCase() + '), against their share of the counted fleet. Switch the stage filter to check any engine stage the same way — older stages emit at multiples of the BS-IV reference; see the stage multipliers in the emission-factors table below.'
+      }
+    ];
+
+    return {
+      species: key, speciesLabel: spec.label, unitLabel,
+      speciesNote: spec.label + ' — ' + spec.plain.charAt(0).toLowerCase() + spec.plain.slice(1) + '.',
+      matrixRows, stageHead, stageHead2, stageDefs, apportionRead,
+      leverRows, leverDefs, overlapNote,
+      baselineLabel: f(baseTotal), scenarioTotalLabel: f(total),
+      efHead, efRows,
+      preMultLabel: V.stageMult.pre[key].toFixed(1) + '×',
+      activityRows, corridorKmLabel: V.corridorKm.toFixed(1) + ' km',
+      kpis,
+      speciesTabs: D.species.map(s => ({ label: s.label, pick: () => this.setState({ species: s.key }), style: btn(s.key === key) })),
+      unitTabs: [
+        { k: 'hr', label: 'g/hr' }, { k: 'day', label: 'kg/day' },
+        { k: 'vkt', label: 'g/veh-km' }, { k: 'pct', label: '% share' }
+      ].map(u => ({ label: u.label, pick: () => this.setState({ unit: u.k }), style: btn(u.k === unit) })),
+      resetLevers: () => this.setState({ levers: { ev2w: 0, scrap: 0, modal: 0, hcv: 0, traffic: 0 } }),
+      resetBtn: Object.assign(btn(false), { font: '600 10px/1 var(--font-heading)', letterSpacing: '.1em', textTransform: 'uppercase', padding: '5px 9px', marginLeft: 'auto' })
+    };
+  }
+}
+
+</script>
+</body>
+</html>

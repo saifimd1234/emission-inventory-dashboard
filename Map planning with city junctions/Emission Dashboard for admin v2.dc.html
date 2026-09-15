@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="industry.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H" crossorigin="anonymous">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH" crossorigin="anonymous"></script>
+<script src="emission-data.js"></script>
+<script src="inventory-data.js"></script>
+<style>
+body { margin: 0; }
+a { color: var(--color-accent-700); }
+a:hover { color: var(--color-accent-900); }
+.leaflet-div-icon { background: transparent; border: 0; }
+.leaflet-container { font-family: var(--font-body); background: #e9e9ea; }
+.leaflet-control-attribution { font-size: 9px; background: rgba(242,242,243,.82); }
+input[type=range] { -webkit-appearance: none; appearance: none; background: transparent; height: 14px; }
+input[type=range]::-webkit-slider-runnable-track { height: 3px; background: transparent; }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 12px; height: 12px; border-radius: 50%; background: #9c2a1f; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(29,31,32,.28); margin-top: -4.5px; cursor: pointer; }
+input[type=range]::-moz-range-track { height: 3px; background: transparent; }
+input[type=range]::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: #9c2a1f; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(29,31,32,.28); cursor: pointer; }
+</style>
+</helmet>
+
+<div style="min-height:100vh;display:flex;align-items:stretch;background:var(--color-bg);color:var(--color-text);font-family:var(--font-body);font-size:13px;font-variant-numeric:tabular-nums;--color-accent-100:#fbeceb;--color-accent-200:#f4d3ce;--color-accent-300:#e7ada4;--color-accent-400:#d47f74;--color-accent-500:#b9483b;--color-accent-600:#9c2a1f;--color-accent-700:#7b1418;--color-accent-800:#5c0f12;--color-accent-900:#43090c">
+
+<aside style="{{ asideStyle }}">
+<button type="button" onClick="{{ toggleSidebar }}" style="{{ toggleBtn }}" title="{{ toggleTitle }}">{{ toggleIcon }}</button>
+<sc-if value="{{ sidebarOpen }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:var(--space-6);flex:1;min-height:0">
+<div>
+<div style="font:600 9.5px/1 var(--font-heading);letter-spacing:.16em;text-transform:uppercase;color:var(--color-accent-700)">Restricted access</div>
+<div style="font:600 15px/1.2 var(--font-heading);letter-spacing:.01em;margin-top:8px">INDIAN TRANSPORT<br>EMISSION MONITOR</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:6px;text-wrap:pretty">Outer Ring Road · Marathahalli to Central Silk Board</div>
+</div>
+
+<nav style="display:flex;flex-direction:column;gap:var(--space-4)">
+<sc-for list="{{ navGroups }}" as="g" hint-placeholder-count="2">
+<div style="display:flex;flex-direction:column;gap:2px">
+<div style="font-size:9px;letter-spacing:.13em;text-transform:uppercase;color:var(--color-neutral-600);padding:0 0 5px 2px">{{ g.label }}</div>
+<sc-for list="{{ g.items }}" as="n" hint-placeholder-count="2">
+<button type="button" onClick="{{ n.pick }}" style="{{ n.style }}">
+<span style="{{ n.dot }}"></span>
+<span style="flex:1;text-align:left">{{ n.label }}</span>
+</button>
+</sc-for>
+</div>
+</sc-for>
+</nav>
+
+<div style="margin-top:auto;display:flex;flex-direction:column;gap:var(--space-3);border-top:1px solid var(--color-divider);padding-top:var(--space-4)">
+<div>
+<div style="font-size:9px;letter-spacing:.11em;text-transform:uppercase;color:var(--color-neutral-600)">Model run</div>
+<div style="font:600 13px/1 var(--font-heading);margin-top:4px">{{ runId }}</div>
+</div>
+<div style="font-size:10px;color:var(--color-neutral-600);text-wrap:pretty">{{ leverStatus }}</div>
+</div>
+</div>
+</sc-if>
+</aside>
+
+<div style="flex:1 1 auto;min-width:0;display:flex;flex-direction:column;padding-bottom:var(--space-8)">
+
+<header style="border-bottom:1px solid var(--color-divider)">
+<div style="padding:var(--space-4) var(--space-6) var(--space-4);display:flex;align-items:flex-end;gap:var(--space-6);flex-wrap:wrap">
+<div style="min-width:0">
+<div style="font:600 22px/1.1 var(--font-heading);letter-spacing:-.01em">{{ pageTitle }}</div>
+<div style="font-size:11.5px;color:var(--color-neutral-700);margin-top:5px;max-width:560px;text-wrap:pretty">{{ pageBlurb }}</div>
+</div>
+<div style="margin-left:auto;display:flex;align-items:flex-start;gap:var(--space-4);flex-wrap:wrap">
+<div style="text-align:right">
+<select onChange="{{ cityChange }}" value="{{ cityValue }}" style="font:600 13px/1 var(--font-heading);text-align:right;background:transparent;border:1px solid var(--color-divider);padding:5px 8px;cursor:pointer;color:var(--color-text)">
+<sc-for list="{{ cityOptions }}" as="co" hint-placeholder-count="3">
+<option value="{{ co.value }}" disabled="{{ co.disabled }}">{{ co.label }}</option>
+</sc-for>
+</select>
+<div style="font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:4px">City</div>
+</div>
+<div style="text-align:right">
+<input type="date" onChange="{{ dateChange }}" value="{{ dateValue }}" style="font:600 13px/1 var(--font-heading);text-align:right;background:transparent;border:1px solid var(--color-divider);padding:5px 8px;cursor:pointer;color:var(--color-text)">
+<div style="font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:4px">Date</div>
+</div>
+<div style="text-align:right">
+<select onChange="{{ hourChange }}" value="{{ hourValue }}" style="font:600 13px/1 var(--font-heading);text-align:right;background:transparent;border:1px solid var(--color-divider);padding:5px 8px;cursor:pointer;color:var(--color-text)">
+<sc-for list="{{ hourOptions }}" as="ho" hint-placeholder-count="24">
+<option value="{{ ho.value }}">{{ ho.label }}</option>
+</sc-for>
+</select>
+<div style="font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-neutral-600);margin-top:4px">Activity window</div>
+</div>
+</div>
+</div>
+
+<div style="padding:0 var(--space-6) var(--space-4);display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap;border-top:1px solid var(--color-divider);padding-top:var(--space-3)">
+<div style="display:flex;align-items:center;gap:var(--space-3)">
+<span style="font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-neutral-600)">Pollutant</span>
+<div style="display:flex;gap:2px;flex-wrap:wrap">
+<sc-for list="{{ speciesTabs }}" as="s" hint-placeholder-count="8">
+<button type="button" onClick="{{ s.pick }}" style="{{ s.style }}">{{ s.label }}</button>
+</sc-for>
+</div>
+</div>
+<div style="display:flex;align-items:center;gap:var(--space-3)">
+<span style="font-size:9.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--color-neutral-600)">Unit</span>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ unitTabs }}" as="u" hint-placeholder-count="4">
+<button type="button" onClick="{{ u.pick }}" style="{{ u.style }}">{{ u.label }}</button>
+</sc-for>
+</div>
+</div>
+<div style="margin-left:auto;font-size:11px;color:var(--color-neutral-700);max-width:400px;text-wrap:pretty">{{ speciesNote }}</div>
+</div>
+</header>
+
+<main style="padding:var(--space-6) var(--space-6) 0;display:flex;flex-direction:column;gap:var(--space-6)">
+
+<sc-if value="{{ isDashboard }}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:var(--space-6)">
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:var(--space-4)">
+<sc-for list="{{ kpis }}" as="k" hint-placeholder-count="4">
+<div class="blueprint" style="padding:var(--space-4);display:flex;flex-direction:column;gap:var(--space-3);min-height:104px">
+<div style="font:700 11.5px/1.2 var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">{{ k.kicker }}</div>
+<div style="display:flex;gap:3px;flex-wrap:wrap">
+<sc-for list="{{ k.filter }}" as="fl" hint-placeholder-count="0">
+<button type="button" onClick="{{ fl.pick }}" style="{{ fl.style }}">{{ fl.label }}</button>
+</sc-for>
+</div>
+<div style="margin-top:auto">
+<div style="display:flex;align-items:baseline;gap:5px">
+<span style="{{ k.valueStyle }}">{{ k.value }}</span>
+<span style="font:600 12px/1 var(--font-heading);color:var(--color-neutral-700)">{{ k.unit }}</span>
+</div>
+<div style="font-size:10.5px;color:var(--color-neutral-700);margin-top:5px;text-wrap:pretty">{{ k.sub }}</div>
+</div>
+</div>
+</sc-for>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:var(--space-6);align-items:stretch">
+<div class="blueprint" style="padding:var(--space-6);flex:1 1 440px;min-width:0;display:flex;flex-direction:column">
+<div style="display:flex;align-items:flex-start;row-gap:6px;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:18px">Source apportionment</h4>
+<span style="font-size:10.5px;color:var(--color-neutral-600)">{{ apportionMeta }}</span>
+<div style="margin-left:auto;display:flex;gap:2px">
+<button type="button" onClick="{{ pickMatrix }}" style="{{ matrixBtn }}">Class × stage</button>
+<button type="button" onClick="{{ pickBars }}" style="{{ barsBtn }}">Stacked</button>
+</div>
+</div>
+
+<sc-if value="{{ isMatrix }}" hint-placeholder-val="{{ true }}">
+<div>
+<div style="display:grid;grid-template-columns:1fr 150px 180px;gap:var(--space-3);align-items:end;padding-bottom:9px">
+<div style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Category</div>
+<div onClick="{{ sortByNumber }}" style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:{{ sortNumberColor }};text-align:right;cursor:pointer">Number ▾</div>
+<div onClick="{{ sortByEmission }}" style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:{{ sortEmissionColor }};text-align:right;cursor:pointer">Emission ▾</div>
+</div>
+<sc-for list="{{ matrixRows }}" as="r" hint-placeholder-count="6">
+<div style="{{ r.rowStyle }}">
+<div style="display:flex;align-items:center;gap:7px">
+<span style="{{ r.swatch }}"></span>
+<span style="font:600 14px/1.2 var(--font-heading)">{{ r.name }}</span>
+</div>
+<div style="text-align:right;font:600 18px/1 var(--font-heading);color:var(--color-neutral-800)">{{ r.numberLabel }}</div>
+<div style="text-align:right">
+<div style="{{ r.emissionValStyle }}">{{ r.emissionPctLabel }}</div>
+<div style="font-size:10px;color:var(--color-neutral-600);margin-top:3px">{{ r.emissionUnitLabel }}</div>
+</div>
+</div>
+</sc-for>
+<div style="display:grid;grid-template-columns:1fr 150px 180px;gap:var(--space-3);border-top:1px solid var(--color-divider);margin-top:6px;padding-top:10px">
+<div style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Total transport emission</div>
+<div style="text-align:right;font:600 14px/1 var(--font-heading)">100%</div>
+<div style="text-align:right;font:600 14px/1 var(--font-heading)">{{ gridTotalLabel }}</div>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{ isBars }}" hint-placeholder-val="{{ false }}">
+<div>
+<div style="display:flex;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-4)">
+<sc-for list="{{ stageHead }}" as="s" hint-placeholder-count="5">
+<div style="display:flex;align-items:center;gap:6px">
+<span style="{{ s.swatch }}"></span>
+<span style="font-size:10.5px;color:var(--color-neutral-800)">{{ s.label }}</span>
+</div>
+</sc-for>
+</div>
+<sc-for list="{{ barRows }}" as="r" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:132px 1fr 78px 52px;gap:var(--space-3);align-items:center;padding:8px 0;border-top:1px solid rgba(29,31,32,.08)">
+<div>
+<div style="font:600 13px/1.1 var(--font-heading)">{{ r.name }}</div>
+<div style="font-size:9.5px;color:var(--color-neutral-600);margin-top:2px">{{ r.countLabel }}</div>
+</div>
+<div style="height:26px;background:rgba(29,31,32,.04);border:1px solid rgba(29,31,32,.09);position:relative">
+<div style="{{ r.barStyle }}">
+<sc-for list="{{ r.segs }}" as="g" hint-placeholder-count="5">
+<div style="{{ g.style }}" title="{{ g.title }}"></div>
+</sc-for>
+</div>
+</div>
+<div style="text-align:right;font:600 13px/1 var(--font-heading)">{{ r.totalLabel }}</div>
+<div style="text-align:right;font-size:11px;color:var(--color-neutral-700)">{{ r.shareLabel }}</div>
+</div>
+</sc-for>
+</div>
+</sc-if>
+
+<p style="margin:var(--space-4) 0 0;padding-top:var(--space-4);border-top:1px solid var(--color-divider);font-size:12px;color:var(--color-neutral-800);text-wrap:pretty">{{ apportionRead }}</p>
+</div>
+
+<sc-if value="{{ showMap }}" hint-placeholder-val="{{ true }}">
+<div class="blueprint" style="padding:0;flex:1 1 330px;min-width:0;height:100%;display:flex;flex-direction:column">
+<div style="padding:var(--space-4) var(--space-4) var(--space-3)">
+<h4 style="margin:0;font-size:18px">Cell geography — emission map of city</h4>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-top:3px">Selected cell: {{ selectedName }}</div>
+</div>
+<div style="flex:1 1 auto;min-height:260px;overflow:hidden;position:relative;border-top:1px solid var(--color-divider);border-bottom:1px solid var(--color-divider)">
+<x-import component-from-global-scope="junction-map" from="./junction-map.js" species="{{ species }}" selected="{{ selected }}" hint-size="100%,100%"></x-import>
+</div>
+<div style="padding:var(--space-3) var(--space-4);font-size:10.5px;color:var(--color-neutral-600);text-wrap:pretty">Shading follows the baseline run. Lever settings are reflected in the tables, not on the map.</div>
+</div>
+</sc-if>
+</div>
+
+<div style="display:flex;flex-wrap:wrap;gap:var(--space-6);align-items:stretch">
+<div class="blueprint" style="padding:var(--space-6);flex:1 1 440px;min-width:0;display:flex;flex-direction:column">
+<div style="display:flex;align-items:flex-start;row-gap:6px;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:18px">Hotspot ranking</h4>
+<span style="font-size:10.5px;color:var(--color-neutral-600)">{{ speciesLabel }} by cell · click to select</span>
+</div>
+<div style="display:grid;grid-template-columns:16px 1fr 82px 62px 72px;gap:var(--space-3)">
+<div></div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px">Cell</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">{{ unitLabel }}</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">Share</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">g/veh-km</div>
+</div>
+<sc-for list="{{ hotspots }}" as="h" hint-placeholder-count="6">
+<div onClick="{{ h.pick }}" style="{{ h.rowStyle }}">
+<span style="{{ h.swatch }}"></span>
+<div>
+<div style="font:600 12.5px/1.1 var(--font-heading)">{{ h.name }}</div>
+<div style="font-size:9.5px;color:var(--color-neutral-600);margin-top:2px">{{ h.meta }}</div>
+</div>
+<div style="text-align:right;font:600 12.5px/1 var(--font-heading)">{{ h.valueLabel }}</div>
+<div style="text-align:right;font-size:11.5px;color:var(--color-neutral-800)">{{ h.shareLabel }}</div>
+<div style="text-align:right;font-size:11.5px;color:var(--color-neutral-800)">{{ h.intensityLabel }}</div>
+</div>
+</sc-for>
+<p style="margin:var(--space-4) 0 0;padding-top:var(--space-3);border-top:1px solid var(--color-divider);font-size:10.5px;color:var(--color-neutral-600);text-wrap:pretty;margin-top:auto">Cell shares come from the PM2.5 distribution tilted by each cell's heavy-vehicle fraction, so freight-heavy cells carry more NOx and black carbon.</p>
+</div>
+
+<div class="blueprint" style="padding:var(--space-6);flex:1 1 480px;min-width:0">
+<div style="display:flex;align-items:flex-start;row-gap:6px;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:18px">Gridded inventory, cell × hour</h4>
+<span style="font-size:10.5px;color:var(--color-neutral-600)">{{ speciesLabel }} · current hour outlined</span>
+</div>
+<div style="display:grid;grid-template-columns:132px 1fr;gap:var(--space-3);align-items:center">
+<div></div>
+<div style="display:grid;grid-template-columns:repeat(24,1fr);gap:1px">
+<sc-for list="{{ hourHead }}" as="h" hint-placeholder-count="24">
+<div style="{{ h.style }}">{{ h.label }}</div>
+</sc-for>
+</div>
+</div>
+<sc-for list="{{ heatRows }}" as="r" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:132px 1fr;gap:var(--space-3);align-items:center;margin-top:2px">
+<div onClick="{{ r.pick }}" style="{{ r.nameStyle }}">{{ r.name }}</div>
+<div style="display:grid;grid-template-columns:repeat(24,1fr);gap:1px">
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="24">
+<div style="{{ c.style }}" title="{{ c.title }}"></div>
+</sc-for>
+</div>
+</div>
+</sc-for>
+<div style="display:flex;align-items:center;gap:var(--space-4);flex-wrap:wrap;margin-top:var(--space-4);padding-top:var(--space-3);border-top:1px solid var(--color-divider)">
+<div style="display:flex;align-items:center;gap:7px">
+<span style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Low</span>
+<div style="display:flex;gap:2px">
+<sc-for list="{{ legend }}" as="l" hint-placeholder-count="6">
+<span style="{{ l.style }}"></span>
+</sc-for>
+</div>
+<span style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">High</span>
+</div>
+<div style="font-size:10.5px;color:var(--color-neutral-700)">Hour-of-day profile is the corridor diurnal index applied to each cell; range {{ heatRangeLabel }}.</div>
+</div>
+</div>
+</div>
+
+</div>
+</sc-if>
+
+<sc-if value="{{ isLevers }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:var(--space-6)">
+
+<div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2.1fr);gap:var(--space-6);align-items:start">
+
+<div class="blueprint" style="padding:var(--space-6);min-width:0">
+<div style="display:flex;align-items:baseline;gap:var(--space-3);margin-bottom:var(--space-2)">
+<h4 style="margin:0;font-size:18px;white-space:nowrap">Control levers</h4>
+<button type="button" onClick="{{ resetLevers }}" style="{{ resetBtn }}">Reset</button>
+</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-bottom:var(--space-3);text-wrap:pretty">Each lever changes the fleet mix or the volume, then the model is re-run. Nothing is saved.</div>
+
+<div style="display:flex;flex-direction:column">
+<sc-for list="{{ allLeverRows }}" as="l" hint-placeholder-count="5">
+<div style="padding:var(--space-2) 0;border-top:1px solid rgba(29,31,32,.08)">
+<div style="display:flex;align-items:baseline;gap:var(--space-3)">
+<div style="font:600 13px/1.15 var(--font-heading);flex:1">{{ l.label }}</div>
+<div style="font:600 14px/1 var(--font-heading);color:var(--color-accent-700);width:48px;text-align:right">{{ l.valueLabel }}</div>
+</div>
+<div style="position:relative;height:14px;margin:5px 0 3px">
+<div style="position:absolute;left:0;right:0;top:50%;height:3px;transform:translateY(-50%);background:rgba(29,31,32,.12);border-radius:2px"></div>
+<div style="{{ l.fillStyle }}"></div>
+<input type="range" min="{{ l.min }}" max="{{ l.max }}" step="{{ l.step }}" value="{{ l.value }}" onChange="{{ l.set }}" style="position:absolute;inset:0;width:100%;height:14px;margin:0;cursor:pointer">
+</div>
+<div style="display:flex;align-items:baseline;gap:var(--space-3)">
+<div style="font-size:9.5px;color:var(--color-neutral-600);flex:1;text-wrap:pretty">{{ l.note }}</div>
+<div style="font-size:10.5px;color:var(--color-neutral-800);white-space:nowrap">{{ l.abateLabel }}</div>
+</div>
+<div style="height:4px;background:rgba(29,31,32,.05);margin-top:4px">
+<div style="{{ l.abateFill }}"></div>
+</div>
+</div>
+</sc-for>
+</div>
+
+<div style="border-top:1px solid var(--color-divider);margin-top:var(--space-4);padding-top:var(--space-4)">
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">Combined effect</div>
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-4);margin-top:var(--space-3)">
+<div>
+<div style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-600)">Baseline</div>
+<div style="font:600 15px/1 var(--font-heading);margin-top:4px">{{ baselineLabel }}</div>
+</div>
+<div>
+<div style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-600)">With levers</div>
+<div style="font:600 15px/1 var(--font-heading);color:var(--color-accent-800);margin-top:4px">{{ scenarioTotalLabel }}</div>
+</div>
+</div>
+<p style="margin:var(--space-3) 0 0;font-size:11px;color:var(--color-neutral-800);text-wrap:pretty">{{ overlapNote }}</p>
+</div>
+</div>
+
+<div class="blueprint" style="padding:var(--space-6);min-width:0">
+<div style="display:flex;align-items:flex-start;row-gap:6px;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:18px">Source apportionment under the scenario</h4>
+<span style="font-size:10.5px;color:var(--color-neutral-600)">{{ scenarioMeta }}</span>
+</div>
+<div style="display:grid;grid-template-columns:1fr 96px 1fr 84px;gap:var(--space-3);align-items:end;padding-bottom:9px">
+<div style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Category</div>
+<div style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);text-align:right">Baseline</div>
+<div style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);text-align:right">With levers</div>
+<div style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);text-align:right">Change</div>
+</div>
+<sc-for list="{{ scenarioRows }}" as="r" hint-placeholder-count="6">
+<div style="{{ r.rowStyle }}">
+<div style="display:flex;align-items:center;gap:7px;min-width:0">
+<span style="{{ r.swatch }}"></span>
+<div style="min-width:0">
+<div style="font:600 13.5px/1.15 var(--font-heading)">{{ r.name }}</div>
+<div style="font-size:9.5px;color:var(--color-neutral-600);margin-top:2px">{{ r.countLabel }}</div>
+</div>
+</div>
+<div style="text-align:right;font-size:12px;color:var(--color-neutral-700)">{{ r.baseLabel }}</div>
+<div style="text-align:right">
+<div style="{{ r.scenValStyle }}">{{ r.scenLabel }}</div>
+<div style="font-size:9.5px;color:var(--color-neutral-600);margin-top:2px">{{ r.sharePct }}</div>
+<div style="height:5px;background:rgba(29,31,32,.05);margin-top:5px;position:relative">
+<div style="{{ r.baseBar }}"></div>
+<div style="{{ r.scenBar }}"></div>
+</div>
+</div>
+<div style="{{ r.deltaStyle }}">{{ r.deltaLabel }}</div>
+</div>
+</sc-for>
+<div style="display:grid;grid-template-columns:1fr 96px 1fr 84px;gap:var(--space-3);border-top:1px solid var(--color-divider);margin-top:6px;padding-top:10px">
+<div style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Corridor total</div>
+<div style="text-align:right;font:600 13px/1 var(--font-heading);color:var(--color-neutral-700)">{{ baselineLabel }}</div>
+<div style="text-align:right;font:600 13px/1 var(--font-heading);color:var(--color-accent-800)">{{ scenarioTotalLabel }}</div>
+<div style="{{ totalDeltaStyle }}">{{ totalDeltaLabel }}</div>
+</div>
+<div style="display:flex;gap:var(--space-6);flex-wrap:wrap;margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-divider)">
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);width:120px">By engine stage<br>after levers</div>
+<sc-for list="{{ stageScenario }}" as="s" hint-placeholder-count="5">
+<div style="flex:1;min-width:118px">
+<div style="display:flex;align-items:baseline;gap:6px">
+<span style="{{ s.swatch }}"></span>
+<span style="font:600 12.5px/1 var(--font-heading)">{{ s.label }}</span>
+<span style="font:600 12.5px/1 var(--font-heading);color:var(--color-accent-700);margin-left:auto">{{ s.shareLabel }}</span>
+</div>
+<div style="font-size:9.5px;color:var(--color-neutral-600);margin-top:4px">{{ s.valueLabel }} · {{ s.deltaLabel }}</div>
+</div>
+</sc-for>
+</div>
+</div>
+
+</div>
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:flex-start;row-gap:6px;gap:var(--space-3);flex-wrap:wrap;margin-bottom:var(--space-2)">
+<h4 style="margin:0;font-size:18px">Engine conversions, in vehicle numbers</h4>
+<span style="font-size:10.5px;color:var(--color-neutral-600)">{{ txMeta }}</span>
+<button type="button" onClick="{{ clearTransfers }}" style="{{ resetBtn }}">Clear</button>
+</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600);margin-bottom:var(--space-4);max-width:760px;text-wrap:pretty">The levers above work in percentages. This works in counts. A vehicle cannot be scrapped out of the corridor, only converted, so the class total is held fixed and a stated number of vehicles moves from one engine or fuel type to another. Petrol and diesel sit inside the BS stages until the register's fuel split is loaded; CNG and electric are already separate.</div>
+
+<div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:var(--space-4)">
+<sc-for list="{{ txClassTabs }}" as="t" hint-placeholder-count="6">
+<button type="button" onClick="{{ t.pick }}" style="{{ t.style }}">
+<span>{{ t.label }}</span>
+<span style="{{ t.countStyle }}">{{ t.countLabel }}</span>
+</button>
+</sc-for>
+</div>
+
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:var(--space-6);align-items:start">
+
+<div style="min-width:0">
+<div style="display:flex;align-items:baseline;gap:var(--space-3);margin-bottom:var(--space-3)">
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700)">{{ txClassName }} mix</div>
+<div style="font-size:10.5px;color:var(--color-neutral-600)">{{ txClassTotal }} vehicles, fixed</div>
+</div>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 62px 58px 62px 86px;gap:var(--space-3);padding-bottom:7px">
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">Engine / fuel</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);text-align:right">Now</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);text-align:right">Change</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);text-align:right">After</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);text-align:right">{{ speciesLabel }} after</div>
+</div>
+<sc-for list="{{ txRows }}" as="r" hint-placeholder-count="5">
+<div style="{{ r.rowStyle }}">
+<div style="display:flex;align-items:center;gap:7px;min-width:0">
+<span style="{{ r.swatch }}"></span>
+<div style="min-width:0">
+<div style="font:600 12.5px/1.1 var(--font-heading)">{{ r.label }}</div>
+<div style="font-size:9px;color:var(--color-neutral-600);margin-top:2px">{{ r.note }}</div>
+</div>
+</div>
+<div style="text-align:right;font-size:12.5px;color:var(--color-neutral-700)">{{ r.nowLabel }}</div>
+<div style="{{ r.changeStyle }}">{{ r.changeLabel }}</div>
+<div style="text-align:right;font:600 13.5px/1 var(--font-heading)">{{ r.afterLabel }}</div>
+<div style="text-align:right">
+<div style="font:600 12.5px/1 var(--font-heading);color:var(--color-accent-800)">{{ r.emissionLabel }}</div>
+<div style="{{ r.emissionDeltaStyle }}">{{ r.emissionDelta }}</div>
+</div>
+</div>
+</sc-for>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 62px 58px 62px 86px;gap:var(--space-3);border-top:1px solid var(--color-divider);margin-top:6px;padding-top:10px">
+<div style="font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600)">{{ txClassName }} total</div>
+<div style="text-align:right;font:600 12.5px/1 var(--font-heading);color:var(--color-neutral-700)">{{ txClassTotal }}</div>
+<div style="text-align:right;font-size:12px;color:var(--color-neutral-600)">0</div>
+<div style="text-align:right;font:600 13.5px/1 var(--font-heading)">{{ txClassTotal }}</div>
+<div style="text-align:right;font:600 12.5px/1 var(--font-heading);color:var(--color-accent-800)">{{ txClsEmScenLabel }}</div>
+</div>
+</div>
+
+<div style="min-width:0">
+<div style="font:600 10px/1 var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:var(--space-3)">Conversions on {{ txClassName }}s</div>
+<sc-for list="{{ txItems }}" as="t" hint-placeholder-count="1">
+<div style="border:1px solid var(--color-divider);padding:var(--space-3);margin-bottom:8px;display:flex;flex-direction:column;gap:9px">
+<div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap">
+<select onChange="{{ t.setFrom }}" value="{{ t.from }}" style="{{ t.selStyle }}">
+<sc-for list="{{ t.fromOptions }}" as="o" hint-placeholder-count="5">
+<option value="{{ o.value }}">{{ o.label }}</option>
+</sc-for>
+</select>
+<span style="font-size:13px;color:var(--color-neutral-600)">→</span>
+<select onChange="{{ t.setTo }}" value="{{ t.to }}" style="{{ t.selStyle }}">
+<sc-for list="{{ t.toOptions }}" as="o" hint-placeholder-count="5">
+<option value="{{ o.value }}" disabled="{{ o.disabled }}">{{ o.label }}</option>
+</sc-for>
+</select>
+<input type="number" min="0" max="{{ t.max }}" step="{{ t.step }}" value="{{ t.n }}" onChange="{{ t.setN }}" style="{{ t.numStyle }}">
+<span style="font-size:10px;color:var(--color-neutral-600)">veh</span>
+<button type="button" onClick="{{ t.remove }}" style="{{ t.removeBtn }}" title="Remove">×</button>
+</div>
+<div style="position:relative;height:14px">
+<div style="position:absolute;left:0;right:0;top:50%;height:3px;transform:translateY(-50%);background:rgba(29,31,32,.12);border-radius:2px"></div>
+<div style="{{ t.fillStyle }}"></div>
+<input type="range" min="0" max="{{ t.max }}" step="{{ t.step }}" value="{{ t.n }}" onChange="{{ t.setN }}" style="position:absolute;inset:0;width:100%;height:14px;margin:0;cursor:pointer">
+</div>
+<div style="font-size:9.5px;color:var(--color-neutral-600);text-wrap:pretty">{{ t.note }}</div>
+</div>
+</sc-for>
+<sc-if value="{{ txEmpty }}" hint-placeholder-val="{{ true }}">
+<div style="border:1px dashed var(--color-divider);padding:var(--space-4);font-size:10.5px;color:var(--color-neutral-600);margin-bottom:8px;text-wrap:pretty">No conversion on this class yet. Add one to move a number of {{ txClassName }}s from, say, BS-IV to electric or CNG, and read the new total on the left.</div>
+</sc-if>
+<button type="button" onClick="{{ addTransfer }}" style="{{ addBtn }}">+ Add conversion</button>
+
+<div style="border-top:1px solid var(--color-divider);margin-top:var(--space-4);padding-top:var(--space-4)">
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-4)">
+<div>
+<div style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-600)">{{ txClassName }}s before conversion</div>
+<div style="font:600 15px/1 var(--font-heading);margin-top:4px">{{ txClsEmBaseLabel }}</div>
+</div>
+<div>
+<div style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-600)">After conversion</div>
+<div style="{{ txClsDeltaStyle }}">{{ txClsEmScenLabel }} · {{ txClsDeltaLabel }}</div>
+</div>
+<div>
+<div style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-600)">Corridor, levers only</div>
+<div style="font:600 15px/1 var(--font-heading);margin-top:4px">{{ txLeverOnlyLabel }}</div>
+</div>
+<div>
+<div style="font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--color-neutral-600)">Corridor with conversions</div>
+<div style="{{ txConvEffectStyle }}">{{ txScenarioLabel }} · {{ txConvEffectLabel }}</div>
+</div>
+</div>
+<p style="margin:var(--space-3) 0 0;font-size:11px;color:var(--color-neutral-800);text-wrap:pretty">{{ txNote }}</p>
+</div>
+</div>
+
+</div>
+</div>
+
+</div>
+</sc-if>
+
+<sc-if value="{{ isEF }}" hint-placeholder-val="{{ false }}">
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:flex-start;row-gap:6px;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:18px">Emission factors in force</h4>
+<span style="font-size:10.5px;color:var(--color-neutral-600)">Fleet-weighted, g/km, under the current lever settings · selected species column highlighted</span>
+</div>
+<div style="display:grid;grid-template-columns:126px repeat(8,1fr) 84px;gap:1px">
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px">Class</div>
+<sc-for list="{{ efHead }}" as="h" hint-placeholder-count="8">
+<div style="{{ h.style }}">{{ h.label }}</div>
+</sc-for>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right;padding-right:2px">VKT km/day</div>
+</div>
+<sc-for list="{{ efRows }}" as="r" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:126px repeat(8,1fr) 84px;gap:1px;border-top:1px solid rgba(29,31,32,.08)">
+<div style="padding:7px 0;font:600 12.5px/1.1 var(--font-heading)">{{ r.name }}</div>
+<sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="8">
+<div style="{{ c.style }}">{{ c.label }}</div>
+</sc-for>
+<div style="padding:7px 0 7px 4px;text-align:right;font-size:11.5px;color:var(--color-neutral-800)">{{ r.vktLabel }}</div>
+</div>
+</sc-for>
+<div style="display:flex;gap:var(--space-6);flex-wrap:wrap;margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-divider)">
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);width:126px">Stage multiplier<br>on {{ speciesLabel }}</div>
+<sc-for list="{{ stageHead }}" as="s" hint-placeholder-count="5">
+<div style="flex:1;min-width:118px">
+<div style="display:flex;align-items:baseline;gap:6px">
+<span style="{{ s.swatch }}"></span>
+<span style="font:600 12.5px/1 var(--font-heading)">{{ s.label }}</span>
+<span style="font:600 12.5px/1 var(--font-heading);color:var(--color-accent-700);margin-left:auto">{{ s.multLabel }}</span>
+</div>
+<div style="font-size:9.5px;color:var(--color-neutral-600);margin-top:4px;text-wrap:pretty">{{ s.note }}</div>
+</div>
+</sc-for>
+</div>
+<p style="margin:var(--space-4) 0 0;padding-top:var(--space-4);border-top:1px solid var(--color-divider);font-size:11px;color:var(--color-neutral-700);text-wrap:pretty">Factors are unsourced placeholders pending an agreed factor set. Number plates are matched to the public vehicle register for age, fuel and engine stage; unmatched plates take the class average. {{ calNote }}</p>
+</div>
+</sc-if>
+
+<sc-if value="{{ isActivity }}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:var(--space-6)">
+<div class="blueprint" style="padding:var(--space-6)">
+<div style="display:flex;align-items:flex-start;row-gap:6px;gap:var(--space-4);flex-wrap:wrap;margin-bottom:var(--space-4)">
+<h4 style="margin:0;font-size:18px">Activity data and assumptions</h4>
+<span style="font-size:10.5px;color:var(--color-neutral-600)">Counts are measured; distances are assumed</span>
+</div>
+<div style="display:grid;grid-template-columns:104px 78px 74px 84px 1fr;gap:var(--space-3)">
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px">Class</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">Count/hr</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">Veh-km/hr</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px;text-align:right">Share of km</div>
+<div style="font-size:9.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--color-neutral-600);padding-bottom:6px">Distance source</div>
+</div>
+<sc-for list="{{ activityRows }}" as="a" hint-placeholder-count="6">
+<div style="display:grid;grid-template-columns:104px 78px 74px 84px 1fr;gap:var(--space-3);align-items:center;padding:7px 0;border-top:1px solid rgba(29,31,32,.08)">
+<div>
+<div style="font:600 12.5px/1.1 var(--font-heading)">{{ a.name }}</div>
+<div style="font-size:9.5px;color:var(--color-neutral-600);margin-top:2px">{{ a.deltaLabel }}</div>
+</div>
+<div style="text-align:right;font-size:12px">{{ a.countLabel }}</div>
+<div style="text-align:right;font-size:12px">{{ a.vehKmLabel }}</div>
+<div style="text-align:right;font-size:12px;color:var(--color-neutral-800)">{{ a.shareLabel }}</div>
+<div style="font-size:10.5px;color:var(--color-neutral-700);text-wrap:pretty">{{ a.source }}</div>
+</div>
+</sc-for>
+<p style="margin:var(--space-4) 0 0;padding-top:var(--space-3);border-top:1px solid var(--color-divider);font-size:10.5px;color:var(--color-neutral-600);text-wrap:pretty">Corridor activity uses the {{ corridorKmLabel }} of road actually under camera. The km/day column is carried for the city-wide run and does not enter the corridor-hour figures.</p>
+</div>
+
+<div class="blueprint" style="padding:var(--space-6)">
+<h4 style="margin:0 0 var(--space-4);font-size:18px">Method and known gaps</h4>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:var(--space-6)">
+<div>
+<div style="font:600 9.5px/1 var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:var(--space-3)">Method</div>
+<p style="margin:0;font-size:11px;color:var(--color-neutral-700);text-wrap:pretty">Emissions for each class and stage are the counted vehicles × the {{ corridorKmLabel }} under camera × the stage-adjusted emission factor, summed over the hour.</p>
+</div>
+<div>
+<div style="font:600 9.5px/1 var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:var(--space-3)">Fleet attribution</div>
+<p style="margin:0;font-size:11px;color:var(--color-neutral-700);text-wrap:pretty">Number plates are matched to the public vehicle register for age, fuel and engine stage. Unmatched plates are assigned the class average.</p>
+</div>
+<div>
+<div style="font:600 9.5px/1 var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:var(--space-3)">Calibration</div>
+<p style="margin:0;font-size:11px;color:var(--color-neutral-700);text-wrap:pretty">{{ calNote }}</p>
+</div>
+<div>
+<div style="font:600 9.5px/1 var(--font-heading);letter-spacing:.12em;text-transform:uppercase;color:var(--color-accent-700);margin-bottom:var(--space-3)">Known gaps</div>
+<p style="margin:0;font-size:11px;color:var(--color-neutral-700);text-wrap:pretty">Cold-start and evaporative emissions, road and brake dust resuspension beyond the electric residual, and gradient effects are not yet in the model.</p>
+</div>
+</div>
+</div>
+</div>
+</sc-if>
+
+<p style="margin:var(--space-6) 0 0;padding-top:var(--space-4);border-top:1px solid var(--color-divider);font-size:10.5px;color:var(--color-neutral-600);max-width:1000px;text-wrap:pretty">Every number on this page is a placeholder in the shape of the real model. Figures are modelled, not measured at the tailpipe, and cover transport only.</p>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{&quot;species&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;pm25&quot;,&quot;pm10&quot;,&quot;nox&quot;,&quot;co&quot;,&quot;voc&quot;,&quot;bc&quot;,&quot;oc&quot;,&quot;so2&quot;],&quot;default&quot;:&quot;pm25&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Data&quot;},&quot;unit&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;hr&quot;,&quot;day&quot;,&quot;vkt&quot;,&quot;pct&quot;],&quot;default&quot;:&quot;hr&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Data&quot;},&quot;apportionment&quot;:{&quot;editor&quot;:&quot;enum&quot;,&quot;options&quot;:[&quot;matrix&quot;,&quot;bars&quot;],&quot;default&quot;:&quot;matrix&quot;,&quot;tsType&quot;:&quot;string&quot;,&quot;section&quot;:&quot;Layout&quot;},&quot;showMap&quot;:{&quot;editor&quot;:&quot;boolean&quot;,&quot;default&quot;:true,&quot;tsType&quot;:&quot;boolean&quot;,&quot;section&quot;:&quot;Layout&quot;}}">
+class Component extends DCLogic {
+  state = {
+    nav: null,
+    species: null, unit: null, view: null, selected: 'csb',
+    levers: { ev2w: 0, scrap: 0, modal: 0, hcv: 0, traffic: 0 },
+    transfers: [], txClass: '2w', txSeq: 1,
+    burdenStage: 'pre',
+    now: Date.now(),
+    city: 'orr', hourOverride: null, date: null
+  };
+
+  componentDidMount() {
+    this._poll = setInterval(() => {
+      if (window.EMISSION_DATA && window.INVENTORY) {
+        clearInterval(this._poll); this._poll = null; this.forceUpdate();
+      }
+    }, 150);
+    this._clock = setInterval(() => this.setState({ now: Date.now() }), 60000);
+    this._sel = (e) => this.setState({ selected: e.detail.id });
+    document.addEventListener('junction-select', this._sel);
+  }
+
+  componentWillUnmount() {
+    clearInterval(this._poll); clearInterval(this._clock);
+    document.removeEventListener('junction-select', this._sel);
+  }
+
+  fleet(L, tx) {
+    const D = window.EMISSION_DATA, V = window.INVENTORY, out = {};
+    D.classes.forEach(c => {
+      const m = Object.assign({}, V.mix[c.key]);
+      let count = c.count;
+      if (L.traffic) count = count * (1 + L.traffic / 100);
+      if (c.key === '2w' && L.ev2w) {
+        if (L.ev2w > 0) {
+          const take = Math.min(m.pre + m.bs4, L.ev2w / 100);
+          const fromPre = Math.min(m.pre, take);
+          m.pre -= fromPre; m.bs4 -= (take - fromPre); m.ev += take;
+        } else {
+          const give = Math.min(m.ev + m.bs6, -L.ev2w / 100);
+          const fromEv = Math.min(m.ev, give);
+          m.ev -= fromEv; m.bs6 -= (give - fromEv); m.pre += give;
+        }
+      }
+      if (L.scrap) {
+        if (L.scrap > 0) { const mv = m.pre * (L.scrap / 100); m.pre -= mv; m.bs6 += mv; }
+        else { const mv = m.bs6 * (-L.scrap / 100); m.bs6 -= mv; m.pre += mv; }
+      }
+      if (c.key === 'car' && L.modal) count = c.count * (1 - L.modal / 100);
+      if (c.key === 'hcv' && L.hcv) count = c.count * (1 - L.hcv / 100);
+      out[c.key] = { count: count, mix: m };
+    });
+    if (L.modal) {
+      const carBase = D.classes.find(c => c.key === 'car').count * (1 + (L.traffic || 0) / 100);
+      const removed = carBase * (L.modal / 100);
+      out.bus.count += removed * (1.3 / 45);
+    }
+    /* Engine conversions, in absolute vehicle numbers. The class count is
+       untouched — vehicles only move between engine / fuel types. */
+    if (tx && tx.length) {
+      tx.forEach(t => {
+        const o = out[t.cls];
+        if (!o || !o.count || !(t.n > 0) || t.from === t.to) return;
+        const move = Math.min(o.mix[t.from], t.n / o.count);
+        o.mix[t.from] -= move; o.mix[t.to] += move;
+      });
+    }
+    return out;
+  }
+
+  emit(fleet, key) {
+    const D = window.EMISSION_DATA, V = window.INVENTORY, km = V.corridorKm;
+    const cells = {}, byClass = {}, byStage = {};
+    let total = 0, vehKm = 0, preCount = 0, allCount = 0;
+    V.stages.forEach(s => { byStage[s.key] = 0; });
+    D.classes.forEach(c => {
+      const f = fleet[c.key], row = {};
+      vehKm += f.count * km; allCount += f.count; preCount += f.count * f.mix.pre;
+      let ct = 0;
+      V.stages.forEach(s => {
+        const g = f.count * f.mix[s.key] * km * V.ef[c.key][key] * V.stageMult[s.key][key];
+        row[s.key] = g; ct += g; total += g; byStage[s.key] += g;
+      });
+      cells[c.key] = row; byClass[c.key] = ct;
+    });
+    return { cells, byClass, byStage, total, vehKm, allCount, preShare: allCount ? preCount / allCount : 0 };
+  }
+
+  mass(g) {
+    if (g >= 1e6) return (g / 1e6).toFixed(2) + ' t';
+    if (g >= 1e4) return Math.round(g / 1000).toLocaleString('en-IN') + ' kg';
+    if (g >= 1000) return (g / 1000).toFixed(1) + ' kg';
+    if (g >= 10) return Math.round(g).toString() + ' g';
+    if (g >= 1) return g.toFixed(1) + ' g';
+    return g > 0 ? g.toFixed(2) + ' g' : '0';
+  }
+
+  conv(unit, ctx) {
+    const self = this;
+    return function (g) {
+      if (unit === 'pct') return ctx.total ? (g / ctx.total * 100).toFixed(1) + '%' : '—';
+      if (unit === 'vkt') return ctx.vehKm ? (g / ctx.vehKm).toFixed(3) : '—';
+      if (unit === 'day') {
+        const kg = g * ctx.dayFactor / 1000;
+        if (kg >= 1000) return (kg / 1000).toFixed(2) + ' t';
+        if (kg >= 100) return Math.round(kg).toLocaleString('en-IN') + ' kg';
+        return kg.toFixed(1) + ' kg';
+      }
+      return self.mass(g);
+    };
+  }
+
+  renderVals() {
+    const D = window.EMISSION_DATA, V = window.INVENTORY;
+    const RAMP = ['#e9f5d5', '#a9dd7c', '#5fbe4f', '#f2c53d', '#ee8b2b', '#d8412f', '#7b1418'];
+    const MUTED = 'var(--color-neutral-600)';
+    const nav = this.state.nav || 'dashboard';
+
+    const PAGES = {
+      dashboard: { label: 'Dashboard', title: 'Dashboard', blurb: 'The corridor at a glance: headline totals, which sources carry the mass, and where it lands.' },
+      levers: { label: 'Control levers', title: 'Control levers', blurb: 'Move a lever and the model re-runs. Source apportionment on the right follows the scenario.' },
+      ef: { label: 'Emission factors', title: 'Emission factors in force', blurb: 'Constants: fleet-weighted factors in g/km and the engine-stage multipliers applied to them.' },
+      activity: { label: 'Activity data', title: 'Activity data and assumptions', blurb: 'Constants: counted activity, assumed distances, and the assumptions behind both.' }
+    };
+    const navBtn = (act) => ({ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', font: (act ? 600 : 500) + ' 12.5px/1.2 var(--font-heading)', padding: '8px 9px', cursor: 'pointer', border: '1px solid ' + (act ? '#9c2a1f' : 'transparent'), background: act ? '#9c2a1f' : 'transparent', color: act ? 'var(--color-bg)' : 'var(--color-text)', textAlign: 'left' });
+    const navItem = (k) => ({
+      label: PAGES[k].label, pick: () => this.setState({ nav: k }), style: navBtn(nav === k),
+      dot: { width: '5px', height: '5px', flex: 'none', borderRadius: '50%', background: nav === k ? 'var(--color-bg)' : 'rgba(29,31,32,.28)' }
+    });
+    const navGroups = [
+      { label: 'Analysis', items: [navItem('dashboard'), navItem('levers')] },
+      { label: 'Constants and assumptions', items: [navItem('ef'), navItem('activity')] }
+    ];
+    const open = this.state.sidebarOpen !== false;
+    const sidebarBits = {
+      sidebarOpen: open,
+      asideStyle: { flex: open ? '0 0 236px' : '0 0 46px', minWidth: open ? '236px' : '46px', borderRight: '1px solid var(--color-divider)', background: '#f6f5f4', display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', padding: open ? 'var(--space-6) var(--space-4)' : 'var(--space-4) 8px', position: 'sticky', top: 0, alignSelf: 'flex-start', height: '100vh', overflow: 'auto', transition: 'flex-basis .18s ease' },
+      toggleSidebar: () => this.setState({ sidebarOpen: !open }),
+      toggleIcon: open ? '«' : '»',
+      toggleTitle: open ? 'Hide sidebar' : 'Show sidebar',
+      toggleBtn: { alignSelf: open ? 'flex-end' : 'center', width: '28px', height: '28px', flex: 'none', font: '600 14px/1 var(--font-heading)', cursor: 'pointer', border: '1px solid var(--color-divider)', background: 'transparent', color: 'var(--color-neutral-800)' }
+    };
+    const pageBase = Object.assign(sidebarBits, {
+      navGroups: navGroups, pageTitle: PAGES[nav].title, pageBlurb: PAGES[nav].blurb,
+      isDashboard: nav === 'dashboard', isLevers: nav === 'levers', isEF: nav === 'ef', isActivity: nav === 'activity'
+    });
+
+    if (!D || !V) return Object.assign({ isMatrix: true, isBars: false, showMap: this.props.showMap !== false }, pageBase);
+
+    const key = this.state.species || this.props.species || 'pm25';
+    const unit = this.state.unit || this.props.unit || 'hr';
+    const view = this.state.view || this.props.apportionment || 'matrix';
+    const spec = D.species.find(s => s.key === key) || D.species[0];
+    const L = this.state.levers;
+    const tx = this.state.transfers || [];
+    const txOn = tx.some(t => t.n > 0 && t.from !== t.to);
+    const on = L.ev2w || L.scrap || L.modal || L.hcv || L.traffic || txOn;
+
+    const baseFleet = this.fleet({ ev2w: 0, scrap: 0, modal: 0, hcv: 0, traffic: 0 });
+    const leverFleet = this.fleet(L);
+    const scenFleet = this.fleet(L, tx);
+    const base = this.emit(baseFleet, key);
+    const cal = base.total ? spec.total / base.total : 1;
+    const noTx = this.emit(leverFleet, key);
+    const run = this.emit(scenFleet, key);
+
+    const hr = (this.state.hourOverride != null) ? this.state.hourOverride : new Date(this.state.now).getHours();
+    const pad = (n) => String(n).padStart(2, '0');
+    const rateSuffix = { hr: '/hr', day: '/day', vkt: '/veh-km', pct: '' }[unit] || '';
+    const dSum = D.diurnal.reduce((a, b) => a + b, 0);
+    const dayFactor = D.diurnal[hr] ? dSum / D.diurnal[hr] : 24;
+
+    const total = run.total * cal;
+    const baseTotal = base.total * cal;
+    const ctx = { total: total, vehKm: run.vehKm, dayFactor: dayFactor };
+    const f = this.conv(unit, ctx);
+    const unitLabel = { hr: 'g/hr', day: 'kg/day', vkt: 'g/veh-km', pct: '% share' }[unit];
+    const heat = (t) => RAMP[Math.min(RAMP.length - 1, Math.floor(Math.max(0, Math.min(1, t)) * RAMP.length * 0.999))];
+    const ink = (t) => (t > 0.71 ? 'var(--color-bg)' : 'var(--color-text)');
+
+    const clsTotals = D.classes.map(c => ({ c: c, v: run.byClass[c.key] * cal })).sort((a, b) => b.v - a.v);
+    const CATPALETTE = ['#7b1418', '#b9483b', '#c9822c', '#3f7d54', '#3f6e91', '#6a4c93'];
+    const matrixSort = this.state.matrixSort || 'emission';
+    const matrixOrder = clsTotals.slice().sort((a, b) => matrixSort === 'number'
+      ? scenFleet[b.c.key].count - scenFleet[a.c.key].count
+      : b.v - a.v);
+
+    const matrixRows = matrixOrder.map(x => {
+      const i = D.classes.findIndex(c => c.key === x.c.key);
+      return {
+        name: x.c.name,
+        numberLabel: (scenFleet[x.c.key].count / run.allCount * 100).toFixed(1) + '%',
+        emissionPctLabel: (x.v / total * 100).toFixed(1) + '%',
+        emissionUnitLabel: f(x.v) + rateSuffix,
+        swatch: { width: '10px', height: '10px', borderRadius: '2px', flex: 'none', background: CATPALETTE[i % CATPALETTE.length] },
+        emissionValStyle: { font: '600 18px/1 var(--font-heading)', color: CATPALETTE[i % CATPALETTE.length] },
+        rowStyle: { display: 'grid', gridTemplateColumns: '1fr 150px 180px', gap: 'var(--space-3)', alignItems: 'center', padding: '7px 12px', marginTop: '2px', background: CATPALETTE[i % CATPALETTE.length] + '14', borderLeft: '3px solid ' + CATPALETTE[i % CATPALETTE.length] }
+      };
+    });
+
+    /* scenario comparison, class by class */
+    const scenMax = Math.max.apply(null, D.classes.map(c => Math.max(base.byClass[c.key], run.byClass[c.key])) ) * cal || 1;
+    const scenarioRows = D.classes.map((c, i) => {
+      const b = base.byClass[c.key] * cal, s = run.byClass[c.key] * cal;
+      const d = s - b, pct = b ? d / b * 100 : 0;
+      const col = CATPALETTE[i % CATPALETTE.length];
+      const up = d > 0.0001, dn = d < -0.0001;
+      return {
+        name: c.name,
+        countLabel: Math.round(scenFleet[c.key].count).toLocaleString('en-IN') + ' veh/hr' + (Math.abs(scenFleet[c.key].count - baseFleet[c.key].count) >= 1 ? ' (was ' + Math.round(baseFleet[c.key].count).toLocaleString('en-IN') + ')' : ''),
+        baseLabel: f(b),
+        scenLabel: f(s),
+        sharePct: (s / total * 100).toFixed(1) + '% of total',
+        deltaLabel: (!up && !dn) ? '—' : (up ? '+' : '−') + Math.abs(pct).toFixed(1) + '%',
+        deltaStyle: { textAlign: 'right', font: '600 13px/1 var(--font-heading)', color: dn ? '#3f7d54' : up ? '#9c2a1f' : MUTED },
+        swatch: { width: '10px', height: '10px', borderRadius: '2px', flex: 'none', background: col },
+        scenValStyle: { font: '600 15px/1 var(--font-heading)', color: col },
+        baseBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: (b / scenMax * 100).toFixed(1) + '%', background: 'rgba(29,31,32,.18)' },
+        scenBar: { position: 'absolute', left: 0, top: 0, bottom: 0, width: (s / scenMax * 100).toFixed(1) + '%', background: col, transition: 'width .3s ease' },
+        rowStyle: { display: 'grid', gridTemplateColumns: '1fr 96px 1fr 84px', gap: 'var(--space-3)', alignItems: 'center', padding: '10px 0', borderTop: '1px solid rgba(29,31,32,.08)' }
+      };
+    }).sort((a, b) => 0);
+
+    const stageScenario = V.stages.map(s => {
+      const b = base.byStage[s.key] * cal, g = run.byStage[s.key] * cal;
+      const d = g - b, pct = b ? d / b * 100 : 0;
+      return {
+        label: s.label,
+        valueLabel: f(g),
+        shareLabel: (total ? g / total * 100 : 0).toFixed(1) + '%',
+        deltaLabel: Math.abs(pct) < 0.05 ? 'unchanged' : (pct > 0 ? '+' : '−') + Math.abs(pct).toFixed(1) + '% vs baseline',
+        swatch: { width: '11px', height: '11px', flex: 'none', background: s.color, border: '1px solid rgba(29,31,32,.3)' }
+      };
+    });
+
+    const barMax = clsTotals[0].v;
+    const barRows = clsTotals.map(x => ({
+      name: x.c.name,
+      countLabel: Math.round(scenFleet[x.c.key].count).toLocaleString('en-IN') + ' counted',
+      totalLabel: f(x.v),
+      shareLabel: (x.v / total * 100).toFixed(1) + '%',
+      barStyle: { position: 'absolute', left: 0, top: 0, bottom: 0, width: (x.v / barMax * 100).toFixed(1) + '%', display: 'flex', transition: 'width .35s ease' },
+      segs: V.stages.map(s => {
+        const g = run.cells[x.c.key][s.key] * cal;
+        return { title: s.label + ' · ' + f(g), style: { width: (x.v ? g / x.v * 100 : 0).toFixed(2) + '%', background: s.color, height: '100%' } };
+      })
+    }));
+
+    const topCls = clsTotals[0];
+    const topCountShare = scenFleet[topCls.c.key].count / run.allCount;
+    const preEmShare = run.byStage.pre / run.total;
+    const apportionRead = topCls.c.name + 's are ' + (topCountShare * 100).toFixed(0) + '% of the counted traffic and ' +
+      (topCls.v / total * 100).toFixed(0) + '% of the ' + spec.label + '. Pre-BS-IV vehicles are ' +
+      (run.preShare * 100).toFixed(0) + '% of the fleet and ' + (preEmShare * 100).toFixed(0) +
+      '% of it — a factor of ' + (run.preShare ? (preEmShare / run.preShare).toFixed(1) : '—') + '.';
+
+    const marg = {};
+    V.levers.forEach(l => {
+      const only = { ev2w: 0, scrap: 0, modal: 0, hcv: 0, traffic: 0 };
+      only[l.key] = L[l.key];
+      marg[l.key] = (base.total - this.emit(this.fleet(only), key).total) * cal;
+    });
+    const margMax = Math.max(1e-9, Math.max.apply(null, V.levers.map(l => Math.abs(marg[l.key]))));
+    const combined = baseTotal - total;
+
+    const fillStyle = (val, min, max) => {
+      const center = (0 - min) / (max - min) * 100;
+      const pos = (val - min) / (max - min) * 100;
+      return { position: 'absolute', left: Math.min(center, pos) + '%', right: (100 - Math.max(center, pos)) + '%', top: '50%', height: '3px', transform: 'translateY(-50%)', background: val >= 0 ? '#9c2a1f' : '#7a7a7d', borderRadius: '2px' };
+    };
+    const leverRow = (l) => ({
+      label: l.label, note: l.note, value: L[l.key], min: l.min || 0, max: l.max, step: l.step,
+      fillStyle: fillStyle(L[l.key], l.min || 0, l.max),
+      valueLabel: (L[l.key] > 0 ? '+' : '') + L[l.key] + '%',
+      set: (e) => {
+        const v = Number(e.target.value);
+        this.setState({ levers: Object.assign({}, this.state.levers, { [l.key]: v }) });
+      },
+      abateLabel: L[l.key] ? (marg[l.key] >= 0 ? '−' : '+') + f(Math.abs(marg[l.key])) + ' alone' : 'not applied',
+      abateFill: { height: '100%', width: (Math.abs(marg[l.key]) / margMax * 100).toFixed(1) + '%', background: marg[l.key] >= 0 ? '#4f9a4a' : '#7a7a7d', transition: 'width .35s ease' }
+    });
+    const allLeverRows = V.levers.map(leverRow);
+
+    const margSum = V.levers.reduce((s, l) => s + marg[l.key], 0);
+    const overlapNote = !on
+      ? 'No measure applied. Move a slider to re-run the model against this baseline.'
+      : 'Applied one at a time the levers save ' + f(Math.abs(margSum)) + '. Applied together they save ' + f(Math.abs(combined)) +
+        ' — the gap is overlap, where two measures act on the same vehicles.';
+
+    /* ── Engine conversions, in absolute vehicle numbers ───────────────── */
+    const N = (n) => Math.round(n).toLocaleString('en-IN');
+    const cKey = this.state.txClass || '2w';
+    const cObj = D.classes.find(c => c.key === cKey) || D.classes[0];
+    const stageLabel = {}; V.stages.forEach(s => { stageLabel[s.key] = s.label; });
+    const setTx = (id, patch) => this.setState({
+      transfers: (this.state.transfers || []).map(t => {
+        if (t.id !== id) return t;
+        const nx = Object.assign({}, t, patch);
+        if (patch.from && patch.from === t.to) nx.to = t.from;
+        if (patch.to && patch.to === t.from) nx.from = t.to;
+        return nx;
+      })
+    });
+    const stepFor = (m) => m > 6000 ? 100 : m > 1200 ? 50 : m > 200 ? 10 : 5;
+    const perTypeEmission = (fl, stKey) => fl.count * fl.mix[stKey] * V.corridorKm * V.ef[cKey][key] * V.stageMult[stKey][key] * cal;
+
+    const usedFrom = {};
+    const txItems = tx.filter(t => t.cls === cKey).map(t => {
+      const stock = leverFleet[t.cls].count * leverFleet[t.cls].mix[t.from];
+      const before = usedFrom[t.from] || 0;
+      const cap = Math.max(0, Math.round(stock - before));
+      usedFrom[t.from] = before + Math.min(t.n, cap);
+      const st = stepFor(cap);
+      const eff = (noTx.byClass[t.cls] - run.byClass[t.cls]) * cal;
+      return {
+        id: t.id, from: t.from, to: t.to, n: Math.min(t.n, cap), max: cap, step: st,
+        fromOptions: V.stages.map(s => ({ value: s.key, label: s.label + ' · ' + N(leverFleet[t.cls].count * leverFleet[t.cls].mix[s.key]) + ' veh', disabled: false })),
+        toOptions: V.stages.map(s => ({ value: s.key, label: s.label, disabled: s.key === t.from })),
+        fillStyle: { position: 'absolute', left: 0, width: (cap ? Math.min(t.n, cap) / cap * 100 : 0).toFixed(1) + '%', top: '50%', height: '3px', transform: 'translateY(-50%)', background: '#9c2a1f', borderRadius: '2px' },
+        note: cap ? N(Math.min(t.n, cap)) + ' of ' + N(stock) + ' ' + stageLabel[t.from] + ' ' + cObj.name.toLowerCase() + 's converted to ' + stageLabel[t.to] + ' — ' + (stock ? (Math.min(t.n, cap) / stock * 100).toFixed(0) : '0') + '% of that stock' : 'No ' + stageLabel[t.from] + ' stock left to convert.',
+        setFrom: (e) => setTx(t.id, { from: e.target.value }),
+        setTo: (e) => setTx(t.id, { to: e.target.value }),
+        setN: (e) => setTx(t.id, { n: Math.max(0, Math.min(cap, Number(e.target.value) || 0)) }),
+        remove: () => this.setState({ transfers: (this.state.transfers || []).filter(x => x.id !== t.id) }),
+        removeBtn: { font: '600 13px/1 var(--font-heading)', width: '24px', height: '24px', flex: 'none', cursor: 'pointer', border: '1px solid var(--color-divider)', background: 'transparent', color: 'var(--color-neutral-700)' },
+        selStyle: { font: '600 11.5px/1 var(--font-heading)', background: 'transparent', border: '1px solid var(--color-divider)', padding: '5px 6px', color: 'var(--color-text)', cursor: 'pointer', maxWidth: '186px' },
+        numStyle: { font: '600 12.5px/1 var(--font-heading)', textAlign: 'right', width: '84px', background: 'transparent', border: '1px solid var(--color-divider)', padding: '5px 6px', color: 'var(--color-text)' }
+      };
+    });
+
+    const txRows = V.stages.map(s => {
+      const b = leverFleet[cKey].count * leverFleet[cKey].mix[s.key];
+      const a = scenFleet[cKey].count * scenFleet[cKey].mix[s.key];
+      const eB = perTypeEmission(leverFleet[cKey], s.key), eA = perTypeEmission(scenFleet[cKey], s.key);
+      const dc = a - b, de = eA - eB;
+      return {
+        label: s.label, note: s.note,
+        nowLabel: N(b), afterLabel: N(a),
+        changeLabel: Math.abs(dc) < 1 ? '—' : (dc > 0 ? '+' : '−') + N(Math.abs(dc)),
+        changeStyle: { textAlign: 'right', font: '600 12.5px/1 var(--font-heading)', color: Math.abs(dc) < 1 ? MUTED : 'var(--color-text)' },
+        emissionLabel: f(eA),
+        emissionDelta: Math.abs(de) < 0.001 ? 'unchanged' : (de > 0 ? '+' : '−') + f(Math.abs(de)),
+        emissionDeltaStyle: { fontSize: '9.5px', marginTop: '3px', color: de < -0.001 ? '#3f7d54' : de > 0.001 ? '#9c2a1f' : MUTED },
+        swatch: { width: '11px', height: '11px', flex: 'none', background: s.color, border: '1px solid rgba(29,31,32,.3)' },
+        rowStyle: { display: 'grid', gridTemplateColumns: 'minmax(0,1fr) 62px 58px 62px 86px', gap: 'var(--space-3)', alignItems: 'center', padding: '9px 0', borderTop: '1px solid rgba(29,31,32,.08)' }
+      };
+    });
+    const txClsBase = leverFleet[cKey].count;
+    const txClsEmBase = noTx.byClass[cKey] * cal, txClsEmScen = run.byClass[cKey] * cal;
+    const txClsPct = txClsEmBase ? (txClsEmScen - txClsEmBase) / txClsEmBase * 100 : 0;
+    const txTabBtn = (act, has) => ({ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '3px', font: '600 12px/1 var(--font-heading)', padding: '7px 10px', cursor: 'pointer', border: '1px solid ' + (act ? '#9c2a1f' : has ? 'var(--color-accent-400)' : 'var(--color-divider)'), background: act ? '#9c2a1f' : 'transparent', color: act ? 'var(--color-bg)' : 'var(--color-text)' });
+    const txClassTabs = D.classes.map(c => {
+      const nTx = tx.filter(t => t.cls === c.key && t.n > 0).length;
+      return {
+        label: c.name, pick: () => this.setState({ txClass: c.key }),
+        countLabel: N(leverFleet[c.key].count) + ' veh' + (nTx ? ' · ' + nTx + ' conv' : ''),
+        style: txTabBtn(c.key === cKey, nTx > 0),
+        countStyle: { fontSize: '9.5px', fontWeight: 400, letterSpacing: '.04em', color: c.key === cKey ? 'rgba(255,255,255,.8)' : MUTED }
+      };
+    });
+    const txConvEffect = (noTx.total - run.total) * cal;
+    const addTransfer = () => {
+      const stock = V.stages.map(s => ({ k: s.key, v: leverFleet[cKey].count * leverFleet[cKey].mix[s.key] })).sort((a, b) => b.v - a.v);
+      const from = stock[0].k;
+      const to = from === 'ev' ? 'bs6' : 'ev';
+      const startN = Math.max(0, Math.round(stock[0].v * 0.2 / 50) * 50);
+      const id = 'tx' + this.state.txSeq;
+      this.setState({ txSeq: this.state.txSeq + 1, transfers: (this.state.transfers || []).concat([{ id: id, cls: cKey, from: from, to: to, n: startN }]) });
+    };
+
+    const efHead = D.species.map(s => ({
+      label: s.label,
+      style: { fontSize: '9.5px', letterSpacing: '.09em', textTransform: 'uppercase', paddingBottom: '6px', paddingRight: '10px', textAlign: 'right', color: s.key === key ? 'var(--color-accent-800)' : MUTED, fontWeight: s.key === key ? 700 : 400 }
+    }));
+    const efRows = D.classes.map(c => ({
+      name: c.name,
+      vktLabel: V.vktDay[c.key] + (D.vkt[c.key] ? ' (' + D.vkt[c.key] + ')' : ''),
+      cells: D.species.map(s => {
+        let ef = 0;
+        V.stages.forEach(st => { ef += scenFleet[c.key].mix[st.key] * V.ef[c.key][s.key] * V.stageMult[st.key][s.key]; });
+        return {
+          label: ef >= 1 ? ef.toFixed(2) : ef.toFixed(3),
+          style: { padding: '7px 10px 7px 0', textAlign: 'right', fontSize: '11.5px', background: s.key === key ? 'rgba(156,42,31,.09)' : 'transparent', color: s.key === key ? 'var(--color-accent-900)' : 'var(--color-neutral-800)' }
+        };
+      })
+    }));
+
+    const stageHead = V.stages.map(s => ({
+      label: s.label, note: s.note,
+      multLabel: '×' + V.stageMult[s.key][key].toFixed(2),
+      swatch: { width: '11px', height: '11px', flex: 'none', background: s.color, border: '1px solid rgba(29,31,32,.3)' }
+    }));
+
+    const totVehKm = run.vehKm;
+    const activityRows = D.classes.map(c => {
+      const cnt = scenFleet[c.key].count, d = cnt - c.count;
+      return {
+        name: c.name,
+        countLabel: Math.round(cnt).toLocaleString('en-IN'),
+        vehKmLabel: Math.round(cnt * V.corridorKm).toLocaleString('en-IN'),
+        shareLabel: (cnt * V.corridorKm / totVehKm * 100).toFixed(1) + '%',
+        deltaLabel: Math.abs(d) < 1 ? 'measured' : (d > 0 ? '+' : '−') + Math.round(Math.abs(d)).toLocaleString('en-IN') + ' from levers',
+        source: V.vktSource[c.key]
+      };
+    });
+
+    const hs = D.junctions.map(j => ({ j: j, v: D.junctionValue(j, key, total) })).sort((a, b) => b.v - a.v);
+    const hSum = hs.reduce((s, x) => s + x.v, 0);
+    const hotspots = hs.map((x, i) => {
+      const sel = this.state.selected === x.j.id;
+      const cellVehKm = x.j.veh * (V.corridorKm / D.junctions.length);
+      return {
+        name: x.j.name,
+        meta: x.j.veh.toLocaleString('en-IN') + ' veh/hr · ' + (x.j.heavy * 100).toFixed(1) + '% heavy',
+        valueLabel: f(x.v),
+        shareLabel: (x.v / hSum * 100).toFixed(1) + '%',
+        intensityLabel: (x.v / cellVehKm).toFixed(3),
+        pick: () => this.setState({ selected: x.j.id }),
+        swatch: { width: '13px', height: '13px', background: RAMP[RAMP.length - 1 - i], border: '1px solid rgba(29,31,32,.35)' },
+        rowStyle: { display: 'grid', gridTemplateColumns: '16px 1fr 82px 62px 72px', gap: 'var(--space-3)', alignItems: 'center', padding: '7px 0', borderTop: '1px solid rgba(29,31,32,.08)', cursor: 'pointer', background: sel ? 'rgba(156,42,31,.09)' : 'transparent' }
+      };
+    });
+
+    const dMax = Math.max.apply(null, D.diurnal);
+    let gMin = Infinity, gMax = 0;
+    const grid = hs.map(x => D.diurnal.map(d => x.v * (d / D.diurnal[hr] || 0)));
+    grid.forEach(r => r.forEach(v => { gMin = Math.min(gMin, v); gMax = Math.max(gMax, v); }));
+    const heatRows = hs.map((x, ri) => ({
+      name: x.j.name,
+      pick: () => this.setState({ selected: x.j.id }),
+      nameStyle: { font: '600 11.5px/1.1 var(--font-heading)', cursor: 'pointer', color: this.state.selected === x.j.id ? 'var(--color-accent-800)' : 'var(--color-text)' },
+      cells: grid[ri].map((v, ci) => ({
+        title: x.j.name + ' · ' + pad(ci) + ':00 · ' + f(v),
+        style: { aspectRatio: '1', width: '100%', background: heat(gMax > gMin ? (v - gMin) / (gMax - gMin) : 0.5), outline: ci === hr ? '1px solid #1a301d' : 'none', outlineOffset: '-1px' }
+      }))
+    }));
+    const hourHead = D.diurnal.map((v, i) => ({
+      label: i % 3 === 0 ? pad(i) : '',
+      style: { fontSize: '8.5px', textAlign: 'center', color: i === hr ? 'var(--color-text)' : MUTED, fontWeight: i === hr ? 700 : 400, paddingBottom: '4px' }
+    }));
+
+    const btn = (act) => ({ font: '600 12px/1 var(--font-heading)', padding: '7px 11px', cursor: 'pointer', borderRadius: 0, border: '1px solid ' + (act ? '#9c2a1f' : 'var(--color-divider)'), background: act ? '#9c2a1f' : 'transparent', color: act ? 'var(--color-bg)' : 'var(--color-text)', whiteSpace: 'nowrap' });
+
+    const burdenStage = this.state.burdenStage || 'pre';
+    const burdenStObj = V.stages.find(s => s.key === burdenStage) || V.stages[0];
+    const burdenEm = run.byStage[burdenStage] * cal;
+    const burdenEmShare = total ? burdenEm / total : 0;
+    let burdenCount = 0;
+    D.classes.forEach(c => { burdenCount += scenFleet[c.key].count * scenFleet[c.key].mix[burdenStage]; });
+    const burdenCountShare = run.allCount ? burdenCount / run.allCount : 0;
+    const filterBtn = (act) => ({ font: '600 9px/1 var(--font-heading)', letterSpacing: '.02em', padding: '3px 6px', cursor: 'pointer', border: '1px solid ' + (act ? '#9c2a1f' : 'var(--color-divider)'), background: act ? '#9c2a1f' : 'transparent', color: act ? 'var(--color-bg)' : 'var(--color-neutral-700)' });
+    const stageShort = { pre: 'Pre', bs4: 'IV', bs6: 'VI', cng: 'CNG', ev: 'EV' };
+
+    const kpis = [
+      { kicker: 'Corridor total, ' + spec.label, value: (unit === 'pct' ? this.mass(total) : f(total)).split(' ')[0], unit: unit === 'pct' ? this.mass(total).split(' ')[1] || 'g' : unitLabel, sub: on ? 'with the levers as set' : 'baseline, no measures applied', filter: [] },
+      { kicker: 'Total number of vehicles', value: Math.round(run.allCount).toLocaleString('en-IN'), unit: 'veh/hr', sub: 'counted across all classes', filter: [] },
+      { kicker: 'Largest contributor', value: topCls.c.short, unit: (topCls.v / total * 100).toFixed(0) + '%', sub: topCls.c.name + ', ' + (topCountShare * 100).toFixed(0) + '% of vehicles counted', filter: [] },
+      {
+        kicker: burdenStObj.label + ' burden', value: (burdenEmShare * 100).toFixed(0), unit: '% of mass',
+        sub: 'from ' + (burdenCountShare * 100).toFixed(0) + '% of the vehicles',
+        filter: V.stages.map(s => ({ label: stageShort[s.key] || s.label, pick: () => this.setState({ burdenStage: s.key }), style: filterBtn(s.key === burdenStage) }))
+      }
+    ].map(k => Object.assign(k, { valueStyle: { font: '700 36px/.9 var(--font-heading)', letterSpacing: '-.01em' } }));
+
+    const totalPct = baseTotal ? (total - baseTotal) / baseTotal * 100 : 0;
+
+    return Object.assign(pageBase, {
+      isMatrix: view === 'matrix', isBars: view !== 'matrix',
+      showMap: this.props.showMap !== false,
+      species: key, selected: this.state.selected,
+      selectedName: (D.junctions.find(j => j.id === this.state.selected) || {}).name || 'none',
+      speciesLabel: spec.label, unitLabel: unitLabel,
+      speciesNote: spec.label + ' — ' + spec.plain.charAt(0).toLowerCase() + spec.plain.slice(1) + '.',
+      runId: 'ORR-' + pad(hr) + '-D' + String(dMax),
+      leverStatus: on ? 'Levers active — dashboard and constants reflect the scenario.' : 'Levers at baseline. Nothing is saved between sessions.',
+      corridorKmLabel: V.corridorKm.toFixed(1) + ' km',
+      apportionMeta: 'Six classes · ' + unitLabel + ' · share of counted vehicles against share of mass',
+      apportionRead: apportionRead,
+      scenarioMeta: on ? 'Baseline against the levers as set · ' + unitLabel : 'No lever applied yet — both columns read the baseline',
+      matrixRows: matrixRows, barRows: barRows, stageHead: stageHead,
+      scenarioRows: scenarioRows, stageScenario: stageScenario,
+      gridTotalLabel: f(total),
+      totalDeltaLabel: Math.abs(totalPct) < 0.05 ? '—' : (totalPct > 0 ? '+' : '−') + Math.abs(totalPct).toFixed(1) + '%',
+      totalDeltaStyle: { textAlign: 'right', font: '600 13px/1 var(--font-heading)', color: totalPct < -0.0001 ? '#3f7d54' : totalPct > 0.0001 ? '#9c2a1f' : MUTED },
+      efHead: efHead, efRows: efRows, activityRows: activityRows, hotspots: hotspots,
+      heatRows: heatRows, hourHead: hourHead,
+      heatRangeLabel: f(gMin) + ' to ' + f(gMax),
+      legend: RAMP.slice(1).map(c => ({ style: { width: '19px', height: '10px', background: c, border: '1px solid rgba(29,31,32,.22)' } })),
+      allLeverRows: allLeverRows, overlapNote: overlapNote,
+      txClassTabs: txClassTabs, txRows: txRows, txItems: txItems,
+      txEmpty: txItems.length === 0, txHasItems: txItems.length > 0,
+      txClassName: cObj.name, txClassTotal: N(txClsBase),
+      txMeta: txOn ? tx.filter(t => t.n > 0).length + ' conversion' + (tx.filter(t => t.n > 0).length === 1 ? '' : 's') + ' applied · ' + unitLabel : 'No conversion yet · ' + unitLabel,
+      txClsEmBaseLabel: f(txClsEmBase), txClsEmScenLabel: f(txClsEmScen),
+      txClsDeltaLabel: Math.abs(txClsPct) < 0.05 ? '—' : (txClsPct > 0 ? '+' : '−') + Math.abs(txClsPct).toFixed(1) + '%',
+      txClsDeltaStyle: { font: '600 15px/1 var(--font-heading)', marginTop: '4px', color: txClsPct < -0.0001 ? '#3f7d54' : txClsPct > 0.0001 ? '#9c2a1f' : MUTED },
+      txLeverOnlyLabel: f(noTx.total * cal), txScenarioLabel: f(total),
+      txConvEffectLabel: (txConvEffect >= 0 ? '−' : '+') + f(Math.abs(txConvEffect)),
+      txConvEffectStyle: { font: '600 15px/1 var(--font-heading)', marginTop: '4px', color: txConvEffect > 0.0001 ? '#3f7d54' : txConvEffect < -0.0001 ? '#9c2a1f' : MUTED },
+      txNote: txOn
+        ? 'The class count stays at ' + N(txClsBase) + ' vehicles throughout — only the engine mix moves, so the change in mass is the difference between the two engine types\u2019 factors.'
+        : 'Add a conversion to move a number of vehicles from one engine or fuel type to another. Counts never leave the fleet.',
+      addTransfer: addTransfer,
+      addBtn: Object.assign(btn(false), { font: '600 11px/1 var(--font-heading)', padding: '7px 11px' }),
+      clearTransfers: () => this.setState({ transfers: [] }),
+      baselineLabel: f(baseTotal), scenarioTotalLabel: f(total),
+      kpis: kpis,
+      calNote: 'The bottom-up estimate is scaled by ×' + cal.toFixed(2) + ' so the corridor total reconciles with the published ' + spec.label + ' figure for this hour. The factor is carried per species and shown here rather than folded into the numbers.',
+      speciesTabs: D.species.map(s => ({
+        label: s.label, pick: () => this.setState({ species: s.key }),
+        style: Object.assign(btn(s.key === key), { padding: '7px 10px' })
+      })),
+      unitTabs: [
+        { k: 'hr', label: 'g/hr' }, { k: 'day', label: 'kg/day' },
+        { k: 'vkt', label: 'g/veh-km' }, { k: 'pct', label: '% share' }
+      ].map(u => ({ label: u.label, pick: () => this.setState({ unit: u.k }), style: btn(u.k === unit) })),
+      pickMatrix: () => this.setState({ view: 'matrix' }),
+      pickBars: () => this.setState({ view: 'bars' }),
+      matrixBtn: btn(view === 'matrix'), barsBtn: btn(view !== 'matrix'),
+      resetLevers: () => this.setState({ levers: { ev2w: 0, scrap: 0, modal: 0, hcv: 0, traffic: 0 } }),
+      resetBtn: Object.assign(btn(false), { font: '600 10px/1 var(--font-heading)', letterSpacing: '.1em', textTransform: 'uppercase', padding: '5px 9px' }),
+      cityValue: this.state.city,
+      cityOptions: [
+        { value: 'orr', label: 'Bengaluru · Outer Ring Road', disabled: false },
+        { value: 'chn', label: 'Chennai (coming soon)', disabled: true },
+        { value: 'del', label: 'Delhi (coming soon)', disabled: true }
+      ],
+      cityChange: (e) => this.setState({ city: e.target.value }),
+      hourValue: hr,
+      hourOptions: D.diurnal.map((v, i) => ({ value: i, label: pad(i) + ':00 – ' + pad((i + 1) % 24) + ':00' })),
+      hourChange: (e) => this.setState({ hourOverride: Number(e.target.value) }),
+      sortByNumber: () => this.setState({ matrixSort: 'number' }),
+      sortByEmission: () => this.setState({ matrixSort: 'emission' }),
+      sortNumberColor: matrixSort === 'number' ? 'var(--color-accent-700)' : 'var(--color-neutral-600)',
+      sortEmissionColor: matrixSort === 'emission' ? 'var(--color-accent-700)' : 'var(--color-neutral-600)',
+      dateValue: this.state.date || new Date(this.state.now).toISOString().slice(0, 10),
+      dateChange: (e) => this.setState({ date: e.target.value })
+    });
+  }
+}
+</script>
+</body>
+</html>
