@@ -6,6 +6,7 @@ import LeversPage from './pages/LeversPage';
 import EmissionFactorsPage from './pages/EmissionFactorsPage';
 import ActivityPage from './pages/ActivityPage';
 import GisMapPage from './pages/GisMapPage';
+import TrafficPage from './pages/TrafficPage';
 import { buildView, initialState, type AppState } from './model/buildView';
 
 export type SetState = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => void;
@@ -35,6 +36,7 @@ export default function App() {
           {state.nav === 'dashboard' && <DashboardPage state={state} setState={setState} v={v} />}
           {state.nav === 'levers' && <LeversPage v={v} />}
           {state.nav === 'gis' && <GisMapPage state={state} setState={setState} v={v} />}
+          {state.nav === 'traffic' && <TrafficPage state={state} setState={setState} v={v} />}
           {state.nav === 'ef' && <EmissionFactorsPage v={v} />}
           {state.nav === 'activity' && <ActivityPage v={v} />}
           <p className="meta pretty" style={{ margin: 'var(--space-6) 0 0', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--color-divider)', fontSize: 12, maxWidth: 1000, lineHeight: 1.4 }}>

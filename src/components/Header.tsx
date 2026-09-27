@@ -10,7 +10,7 @@ const UNITS: { k: Unit; label: string }[] = [
 export default function Header({ state, setState, v }: { state: AppState; setState: SetState; v: View }) {
   const page = PAGES[state.nav];
   const dateValue = state.date || new Date(state.now).toISOString().slice(0, 10);
-  const isGis = state.nav === 'gis';
+  const isGis = state.nav === 'gis' || state.nav === 'traffic';
 
   return (
     <header style={{ borderBottom: '1px solid var(--color-divider)', background: 'var(--color-bg)' }}>

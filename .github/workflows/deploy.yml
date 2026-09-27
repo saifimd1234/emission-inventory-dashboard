@@ -29,6 +29,9 @@ jobs:
       - run: npm ci
 
       - run: npm run build
+        env:
+          # Repository secret; without it the TomTom page asks for a key in the browser.
+          VITE_TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
 
       - uses: actions/configure-pages@v5
 

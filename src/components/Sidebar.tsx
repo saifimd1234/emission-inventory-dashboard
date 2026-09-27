@@ -3,7 +3,7 @@ import { PAGES, type AppState, type NavKey, type View } from '../model/buildView
 
 const GROUPS: { label: string; items: NavKey[] }[] = [
   { label: 'Analysis', items: ['dashboard', 'levers'] },
-  { label: 'Geospatial', items: ['gis'] },
+  { label: 'Geospatial', items: ['gis', 'traffic'] },
   { label: 'Constants and assumptions', items: ['ef', 'activity'] }
 ];
 
@@ -61,6 +61,7 @@ export default function Sidebar({ state, setState, v }: { state: AppState; setSt
                       <span className="nav-dot" />
                       <span style={{ flex: 1, textAlign: 'left' }}>{PAGES[k].label}</span>
                       {k === 'gis' && <span className="nav-badge">Grid</span>}
+                      {k === 'traffic' && <span className="nav-badge">Live</span>}
                     </button>
                   ))}
                 </div>

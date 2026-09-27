@@ -7,7 +7,7 @@ import { conv, emit, fleet, mass, NO_CLASS_TRAFFIC, NO_LEVERS, type ClassTraffic
 import type { ClassKey, SpeciesKey } from '../data/emissionData';
 import type { StageKey } from '../data/inventoryData';
 
-export type NavKey = 'dashboard' | 'levers' | 'ef' | 'activity' | 'gis';
+export type NavKey = 'dashboard' | 'levers' | 'ef' | 'activity' | 'gis' | 'traffic';
 
 export interface AppState {
   nav: NavKey;
@@ -41,6 +41,7 @@ export const PAGES: Record<NavKey, { label: string; title: string; blurb: string
   dashboard: { label: 'Dashboard', title: 'Dashboard', blurb: 'The corridor at a glance: headline totals, which sources carry the mass, and where it lands.' },
   levers: { label: 'Control levers', title: 'Control levers', blurb: 'Move a lever and the model re-runs. Source apportionment on the right follows the scenario.' },
   gis: { label: 'QGIS map', title: 'City emission grid', blurb: 'Road network and junction emissions gridded over Bengaluru, with a dispersion kernel so the load fades out from each source.' },
+  traffic: { label: 'TomTom traffic', title: 'Road traffic and congestion', blurb: 'Live TomTom speeds gridded over Bengaluru: congestion, vehicles on the road, and emission as vehicles × vehicle-km × emission factor — fixed or speed-based, by primary, secondary and tertiary road.' },
   ef: { label: 'Emission factors', title: 'Emission factors in force', blurb: 'Constants: fleet-weighted factors in g/km and the engine-stage multipliers applied to them.' },
   activity: { label: 'Activity data', title: 'Activity data and assumptions', blurb: 'Constants: counted activity, assumed distances, and the assumptions behind both.' }
 };

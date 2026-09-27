@@ -1,5 +1,5 @@
-/* Imperative Leaflet layer stack for the city grid page:
-     tiles → grid canvas → road network → cell outlines → domain frame → junction icons
+/* Imperative Leaflet layer stack for the city grid and traffic pages:
+     tiles → grid canvas → road network → overlay tiles → cell outlines → domain frame → junction icons
    Grid appearance stretches one pixel per cell with no interpolation; smooth
    appearance takes an upsampled raster, lets the browser interpolate it, and
    drops every cell cue (outlines, frame, cell boxes). */
@@ -12,6 +12,9 @@ export interface JunctionView {
   corridor: boolean; snapM: number; road: string;
 }
 export interface HoverInfo { row: number; col: number; value: number; base: number | null; lat: number; lng: number; smooth: boolean }
+
+/* What the grid canvas needs from a model run. */
+export type Raster = Pick<ComputeResult, 'geom' | 'bounds' | 'px' | 'rgba' | 'values'> & { smooth?: boolean; baseValues?: Float32Array | null };
 
 /* ImageOverlay that positions a canvas instead of an <img>. */
 const CanvasOverlay = (L.ImageOverlay as unknown as { extend(p: object): new (c: HTMLCanvasElement, b: L.LatLngBoundsExpression, o: L.ImageOverlayOptions) => L.ImageOverlay }).extend({
@@ -112,6 +115,8 @@ export class MapController {
   private selRect: L.Rectangle;
   private selPoint: L.CircleMarker;
   private markers = new Map<string, L.Marker>();
+  private overlayTiles: L.TileLayer | null = null;
+  private highlight: L.Polyline | null = null;
   private junctions: JunctionView[] = [];
   geom: GridGeom | null = null;
   values: Float32Array | null = null;
@@ -126,7 +131,7 @@ export class MapController {
 
   constructor(el: HTMLElement, private h: {
     onHover: (h: HoverInfo | null) => void;
-    onCellClick: (row: number, col: number) => void;
+    onCellClick: (row: number, col: number, lat: number, lng: number) => void;
     onJunctionClick: (id: string) => void;
   }) {
     const map = this.map = L.map(el, { zoomControl: true, zoomSnap: 0.25, minZoom: 9, maxZoom: 18 })
@@ -136,7 +141,7 @@ export class MapController {
     }).addTo(map);
     map.getPane('tilePane')!.style.filter = 'grayscale(1) brightness(1.07) contrast(0.88)';
 
-    ([['gridPane', 410], ['roadsPane', 420], ['gridLinesPane', 430], ['framePane', 440]] as const).forEach(([name, z]) => {
+    ([['gridPane', 410], ['roadsPane', 420], ['overlayTilesPane', 425], ['gridLinesPane', 430], ['framePane', 440]] as const).forEach(([name, z]) => {
       const p = map.createPane(name);
       p.style.zIndex = String(z);
       p.style.pointerEvents = 'none';
@@ -157,7 +162,7 @@ export class MapController {
     map.on('click', (e: L.LeafletMouseEvent) => {
       if (!this.geom) return;
       const cell = cellOf(this.geom, e.latlng.lat, e.latlng.lng);
-      if (cell) this.h.onCellClick(cell[0], cell[1]);
+      if (cell) this.h.onCellClick(cell[0], cell[1], e.latlng.lat, e.latlng.lng);
     });
     this.ro = new ResizeObserver(() => { if (!this.dead) map.invalidateSize(); });
     this.ro.observe(el);
@@ -222,11 +227,17 @@ export class MapController {
 
   setResult(res: ComputeResult, selected: string | null, label: (p: JunctionPaint) => string) {
     if (this.dead) return;
+    this.setRaster(res);
+    this.paintJunctions(res.junctions, selected, label);
+  }
+
+  setRaster(res: Raster) {
+    if (this.dead) return;
     const { geom } = res;
     this.geom = geom;
     this.values = res.values;
-    this.baseValues = res.baseValues;
-    this.smooth = res.smooth;
+    this.baseValues = res.baseValues ?? null;
+    this.smooth = !!res.smooth;
     if (this.canvas.width !== res.px) { this.canvas.width = res.px; this.canvas.height = res.px; }
     this.canvas.style.imageRendering = res.smooth ? 'auto' : 'pixelated';
     const ctx = this.canvas.getContext('2d')!;
@@ -242,7 +253,27 @@ export class MapController {
     if (this.sel && (this.sel[0] >= geom.n || this.sel[1] >= geom.n)) this.sel = null;
     this.drawSelection();
     if (!this.fitted) { this.map.fitBounds(b, { padding: [8, 8] }); this.fitted = true; }
-    this.paintJunctions(res.junctions, selected, label);
+  }
+
+  /* A raster tile layer drawn above the grid (e.g. TomTom flow lines), or none. */
+  setOverlayTiles(url: string | null, opacity = 1, attribution = '') {
+    if (this.dead) return;
+    if (this.overlayTiles && (!url || (this.overlayTiles as unknown as { _url: string })._url !== url)) {
+      this.overlayTiles.remove(); this.overlayTiles = null;
+    }
+    if (!url) return;
+    if (!this.overlayTiles) {
+      this.overlayTiles = L.tileLayer(url, { pane: 'overlayTilesPane', opacity, maxZoom: 19, attribution, crossOrigin: true }).addTo(this.map);
+    } else this.overlayTiles.setOpacity(opacity);
+  }
+
+  /* Outline one line on top of everything, e.g. the road segment under a click. */
+  setHighlight(coords: [number, number][] | null) {
+    if (this.dead) return;
+    this.highlight?.remove(); this.highlight = null;
+    if (coords && coords.length > 1) {
+      this.highlight = L.polyline(coords, { pane: 'framePane', color: '#1d1f20', weight: 5, opacity: 0.85, interactive: false }).addTo(this.map);
+    }
   }
 
   paintJunctions(paint: JunctionPaint[], selected: string | null, label: (p: JunctionPaint) => string) {
