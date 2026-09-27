@@ -61,34 +61,33 @@ The toolbar picks the **pollutant** (PM2.5 default) and **vehicle type**. Each c
 
 All model constants are in `src/gis/params.ts` and `public/data/junctions.json` — placeholders in the shape of the real survey; replace them when the counts land. The engine runs in a Web Worker (`src/gis/engine.ts`).
 
-## TomTom traffic — congestion, vehicles and emission
+## TomTom traffic — emission by vehicle type and road type
 
-Same grid as the QGIS map (40 × 40 km, 200 m cells by default), filled from live TomTom
-traffic instead of assumed volumes. The engine runs in `src/traffic/` (a Web Worker).
+Same grid as the QGIS map (40 × 40 km, 200 m cells by default). The area is the whole
+grid or a box drawn on the map. The engine runs in `src/traffic/` (a Web Worker).
 
-1. **Speed and congestion.** TomTom vector flow tiles give every road segment its current
-   speed (absolute style, km/h) and its speed against free flow `r` (relative style). Each
-   segment is clipped to its tile and sampled into the cells it crosses, by road class:
-   **primary** (TomTom FRC 0–2: NH, ORR, arterials), **secondary** (FRC 3–4) and
-   **tertiary** (FRC 5–7). *Main roads* fetches zoom-12 tiles (~50 requests for the
-   default grid); *All roads* fetches zoom 13 (~160) and adds local streets.
-2. **Number of vehicles.** TomTom reports speed, not counts. Flow per direction comes off
-   a Greenshields speed–flow curve, `q = C · 4r(1 − r)`, with `C` = lanes × PCU per lane
-   and a floor on the free branch (slider). PCU → vehicles with the road class's vehicle
-   split and IRC:106 PCU factors. *Road-class counts* uses the QGIS map's volumes instead.
-3. **Emission = vehicles × vehicle-km × emission factor**, for the dashboard's six vehicle
-   classes and their fleet-weighted factors (levers apply):
-   - **Fixed factor — the total:** `E = Σ_c VKT_c · EF_c`
-   - **Speed-based:** `E = Σ_c VKT_c · EF_c · SCF(v)`, with `SCF(v) = f(v)/f(25)`,
-     `f(v) = a/v + 1 + b·v²` per pollutant — stop-go traffic below 25 km/h raises the
-     factor, free-running traffic lowers it.
+1. **Vehicles from TomTom traffic.** TomTom's vector flow tiles give the speed and
+   congestion on every road segment. TomTom does not publish vehicle counts or vehicle
+   types, so vehicles are estimated from that traffic: a Greenshields speed–flow curve,
+   `q = C · 4r(1 − r)` (`r` = current / free-flow speed, `C` = lanes × PCU per lane), split
+   into the dashboard's six vehicle types with the vehicle mix for that kind of road and
+   IRC:106 PCU factors. *Main roads* fetches zoom-12 tiles (~50 requests for the default
+   grid); *All roads* fetches zoom 13 (~160).
+2. **Total emission:** `E = Σ N × VKT × EF` over the vehicle types (2W, car, 3W, LCV, bus,
+   HCV) — vehicles on the road × km each travels in the hour × the type's emission factor,
+   which is constant per type (the dashboard's).
+3. **Split by road type**, by designation from each road's OpenStreetMap route number:
+   **primary** = national highways (NH, NE), **secondary** = state and district highways
+   (SH, MDR, ODR), **tertiary** = every other road. Default shares 60 / 20 / 20; each
+   type's part ÷ its road length = emission per km. A type with no road in the area passes
+   its share to the others in proportion.
+4. **Grid:** each cell gets its length of each road type × that type's emission per km.
+   Clicking a road gives the emission on that whole road in the area (e.g. all of NH 44)
+   and TomTom's live traffic on it.
 
-The map shows congestion, speed, vehicle-km, vehicles on the road, emission, or the
-speed effect (speed-based ÷ fixed − 1). Tables break it down by primary / secondary /
-tertiary road and by vehicle class; clicking a cell also asks TomTom's flow-segment
-service for the road under the click. The metric exports as `.asc` for QGIS and the
-road-class table as CSV. Constants (lanes, capacities, PCU, SCF curves) are
-placeholders in `src/traffic/params.ts`.
+Tables give emission by vehicle type and by road type; the map shows emission, road type,
+vehicles or congestion. The map exports as `.asc` for QGIS and the tables as CSV. Constants
+(lanes, capacities, vehicle mix, PCU, shares) are placeholders in `src/traffic/params.ts`.
 
 ## Opening the grid in QGIS
 
@@ -99,7 +98,7 @@ The script sets the CRS, applies the same log colour ramp, builds cell outlines 
 
 ## Data
 
-- Road network © OpenStreetMap contributors, ODbL — `public/data/bengaluru-roads.json`, 60 × 60 km around the city centre.
+- Road network © OpenStreetMap contributors, ODbL — `public/data/bengaluru-roads.json`, 60 × 60 km around the city centre, with each road's route number (`ref`) for the TomTom page's road types.
 - Junction positions are snapped to the nearest arterial (≤ 250 m) at load time.
 - Traffic flow © TomTom, fetched live in the browser with your key.
 - Every number is a placeholder in the shape of the real model — modelled, not measured, transport only.

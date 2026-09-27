@@ -1,15 +1,17 @@
-/* Web Worker host for the traffic grid. Fetches TomTom vector flow tiles
-   (relative and absolute speed) for the grid's footprint, keeps them for the
-   session, and answers compute / inspect requests against the snapshot. */
+/* Web Worker host for the traffic grid. Loads the OpenStreetMap road network
+   once, fetches TomTom vector flow tiles (relative and absolute speed) for the
+   grid's footprint, keeps them for the session, and answers compute / inspect /
+   road requests against the snapshot. */
 import { readMvt } from './mvt';
-import { TrafficEngine, tileSegments, type TileSegs, type TrafficParams } from './engine';
+import { TrafficEngine, tileSegments, type RoadsFile, type TileSegs, type TrafficParams } from './engine';
 import { httpMessage, vectorFlowUrl, type FlowStyle } from './tomtom';
 import { FETCH_CONCURRENCY } from './params';
 
 type Msg =
-  | { type: 'load'; reqId: number; key: string; z: number; tiles: [number, number][]; refresh: boolean }
+  | { type: 'load'; reqId: number; key: string; z: number; tiles: [number, number][]; refresh: boolean; roadsUrl: string }
   | { type: 'compute'; reqId: number; params: TrafficParams }
-  | { type: 'inspect'; row: number; col: number };
+  | { type: 'inspect'; row: number; col: number }
+  | { type: 'road'; lat: number; lng: number };
 
 interface Cached { segs: TileSegs; bytes: number; features: number; at: number }
 
@@ -22,6 +24,7 @@ const cache = new Map<string, Cached>();
 let loaded = false;
 let latestLoad = 0;
 let pending: Extract<Msg, { type: 'compute' }> | null = null;
+let roads: Promise<void> | null = null;
 
 class FatalError extends Error {}
 
@@ -38,6 +41,10 @@ async function fetchTile(style: FlowStyle, z: number, x: number, y: number, key:
 
 async function load(m: Extract<Msg, { type: 'load' }>) {
   latestLoad = m.reqId;
+  roads ??= fetch(m.roadsUrl).then(r => {
+    if (!r.ok) throw new Error('road network ' + r.status);
+    return r.json() as Promise<RoadsFile>;
+  }).then(f => engine.setRoads(f)).catch(e => { roads = null; throw e; });
   if (m.refresh) cache.clear();
   const jobs: { id: string; style: FlowStyle; x: number; y: number }[] = [];
   for (const style of STYLES) for (const [x, y] of m.tiles) jobs.push({ id: `${style}/${m.z}/${x}/${y}`, style, x, y });
@@ -59,6 +66,7 @@ async function load(m: Extract<Msg, { type: 'load' }>) {
     }
   };
   await Promise.all(Array.from({ length: FETCH_CONCURRENCY }, worker));
+  await roads;
   if (m.reqId !== latestLoad) return;
   if (fatal) { post({ type: 'error', message: fatal }); return; }
 
@@ -85,6 +93,8 @@ function handle(m: Msg) {
       post(res, [res.rgba.buffer, ...Object.values(res.fields).map(f => f.buffer)]);
     } else if (m.type === 'inspect') {
       post({ type: 'inspect', result: engine.inspect(m.row, m.col) });
+    } else if (m.type === 'road') {
+      post({ type: 'road', result: engine.road(m.lat, m.lng) });
     }
   } catch (e) {
     post({ type: 'error', message: e instanceof Error ? e.message : String(e) });

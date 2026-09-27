@@ -117,6 +117,8 @@ export class MapController {
   private markers = new Map<string, L.Marker>();
   private overlayTiles: L.TileLayer | null = null;
   private highlight: L.Polyline | null = null;
+  private areaRect: L.Rectangle | null = null;
+  private skipClick = false;
   private junctions: JunctionView[] = [];
   geom: GridGeom | null = null;
   values: Float32Array | null = null;
@@ -160,7 +162,8 @@ export class MapController {
     });
     map.on('mouseout', () => { cancelAnimationFrame(this.raf); this.hoverRect.remove(); this.h.onHover(null); });
     map.on('click', (e: L.LeafletMouseEvent) => {
-      if (!this.geom) return;
+      if (this.skipClick) { this.skipClick = false; return; }
+      if (!this.geom || this.cancelDraw) return;
       const cell = cellOf(this.geom, e.latlng.lat, e.latlng.lng);
       if (cell) this.h.onCellClick(cell[0], cell[1], e.latlng.lat, e.latlng.lng);
     });
@@ -189,7 +192,7 @@ export class MapController {
     this.h.onHover({ row, col, lat: ll.lat, lng: ll.lng, smooth: false, value: vals[i], base: this.baseValues ? this.baseValues[i] : null });
   }
 
-  setRoads(ways: [number, number[], string][]) {
+  setRoads(ways: [number, number[], string, string?][]) {
     if (this.dead) return;
     const groups: L.LatLngTuple[][][] = [[], [], [], [], []];
     ways.forEach(([code, flat]) => {
@@ -267,14 +270,55 @@ export class MapController {
     } else this.overlayTiles.setOpacity(opacity);
   }
 
-  /* Outline one line on top of everything, e.g. the road segment under a click. */
-  setHighlight(coords: [number, number][] | null) {
+  /* Outline one or more lines on top of everything, e.g. the road under a click. */
+  setHighlight(lines: [number, number][][] | null) {
     if (this.dead) return;
     this.highlight?.remove(); this.highlight = null;
-    if (coords && coords.length > 1) {
-      this.highlight = L.polyline(coords, { pane: 'framePane', color: '#1d1f20', weight: 5, opacity: 0.85, interactive: false }).addTo(this.map);
+    const ok = (lines || []).filter(l => l.length > 1);
+    if (ok.length) {
+      this.highlight = L.polyline(ok, { pane: 'framePane', color: '#1d1f20', weight: 5, opacity: 0.8, interactive: false }).addTo(this.map);
     }
   }
+
+  /* A dashed outline for a chosen area, or none. */
+  setArea(bounds: [[number, number], [number, number]] | null) {
+    if (this.dead) return;
+    this.areaRect?.remove(); this.areaRect = null;
+    if (bounds) this.areaRect = L.rectangle(bounds, { pane: 'framePane', color: '#1d1f20', weight: 2, dashArray: '7 5', fill: false, interactive: false }).addTo(this.map);
+  }
+
+  /* Next drag on the map draws a box instead of panning; the box comes back
+     as [[south, west], [north, east]], or null if cancelled. */
+  drawBox(done: (b: [[number, number], [number, number]] | null) => void) {
+    if (this.dead) return;
+    const map = this.map, el = map.getContainer();
+    let start: L.LatLng | null = null, box: L.Rectangle | null = null;
+    map.dragging.disable();
+    el.classList.add('gis-drawing');
+    const finish = (b: [[number, number], [number, number]] | null) => {
+      map.off('mousedown', down); map.off('mousemove', move); map.off('mouseup', up);
+      this.cancelDraw = null;
+      el.classList.remove('gis-drawing');
+      map.dragging.enable();
+      box?.remove();
+      done(b);
+    };
+    const down = (e: L.LeafletMouseEvent) => {
+      start = e.latlng;
+      box = L.rectangle(L.latLngBounds(start, start), { pane: 'framePane', color: '#9c2a1f', weight: 2, fillOpacity: 0.08, interactive: false }).addTo(map);
+    };
+    const move = (e: L.LeafletMouseEvent) => { if (start && box) box.setBounds(L.latLngBounds(start, e.latlng)); };
+    const up = (e: L.LeafletMouseEvent) => {
+      if (!start) return;
+      const b = L.latLngBounds(start, e.latlng);
+      this.skipClick = true;
+      finish(b.getNorth() - b.getSouth() > 1e-4 && b.getEast() - b.getWest() > 1e-4
+        ? [[b.getSouth(), b.getWest()], [b.getNorth(), b.getEast()]] : null);
+    };
+    map.on('mousedown', down); map.on('mousemove', move); map.on('mouseup', up);
+    this.cancelDraw = () => finish(null);
+  }
+  cancelDraw: (() => void) | null = null;
 
   paintJunctions(paint: JunctionPaint[], selected: string | null, label: (p: JunctionPaint) => string) {
     if (this.dead) return;

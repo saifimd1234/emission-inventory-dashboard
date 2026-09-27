@@ -155,18 +155,14 @@
 .gis-table tbody tr.tt-total td { border-top: 1px solid var(--color-divider); background: rgba(29,31,32,.035); }
 .gis-table tbody tr.tt-dim { opacity: .42; }
 .gis-status > span:not(.gis-dot) { min-width: 0; }
-
-.tt-curve svg { width: 100%; height: auto; display: block; overflow: visible; }
-.tt-curve text { font: 10px/1 var(--font-body); fill: var(--color-neutral-700); }
-.tt-curve .tt-axis { fill: var(--color-neutral-600); }
-.tt-curve .tt-grid { stroke: rgba(29,31,32,.1); stroke-width: 1; }
-.tt-curve .tt-ref { stroke: rgba(29,31,32,.45); stroke-width: 1; stroke-dasharray: 4 3; }
-.tt-curve .tt-line { fill: none; stroke: #9c2a1f; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.tt-curve .tt-mark circle { fill: #1d1f20; stroke: var(--color-bg); stroke-width: 2; }
-.tt-curve .tt-mark line { stroke: #1d1f20; stroke-width: 1; }
-.tt-curve .tt-mark text { font: 700 9.5px/1 var(--font-heading); fill: #fff; pointer-events: none; }
-.tt-curve .tt-cross line { stroke: rgba(29,31,32,.5); stroke-width: 1; }
-.tt-curve .tt-cross circle { fill: #9c2a1f; stroke: var(--color-bg); stroke-width: 2; }
-.tt-curve .tt-cross text { font: 600 10.5px/1 var(--font-heading); fill: var(--color-text); }
-.tt-curve-keys { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; font-size: 11px; color: var(--color-neutral-800); }
-.tt-letter { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #1d1f20; color: #fff; font: 700 9px/1 var(--font-heading); margin-right: 3px; }
+.tt-total-box { padding: 8px 10px; background: rgba(29,31,32,.035); border-left: 3px solid #9c2a1f; }
+.tt-total-box .gis-impact-v b { font-size: 22px; }
+.gis-drawing, .gis-drawing .leaflet-interactive { cursor: crosshair !important; }
+.tt-draw-hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); z-index: 950; display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: rgba(246,245,244,.96); border: 1px solid var(--color-divider); box-shadow: var(--shadow-sm); font: 600 12px/1 var(--font-heading); }
+.tt-legend-cats { display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--color-neutral-800); }
+.tt-legend-cats span { display: inline-flex; align-items: center; gap: 6px; }
+.tt-legend-cats i, .tt-swatch { display: inline-block; width: 12px; height: 12px; border: 1px solid rgba(29,31,32,.3); flex: none; }
+.tt-swatch { vertical-align: -2px; margin-right: 6px; }
+.gis-row-head span .tt-swatch { margin-right: 6px; }
+.tt-key-area { width: 16px; height: 0; border-top: 2px dashed #1d1f20; display: inline-block; }
+.gis-table td.tt-wrap { white-space: normal; min-width: 260px; line-height: 1.4; }

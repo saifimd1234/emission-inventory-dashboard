@@ -6,7 +6,9 @@
    contributors, ODbL.
 
    Output: public/data/bengaluru-roads.json
-     { centre, bbox, classes: [...], ways: [[classIndex, [lat,lng, lat,lng, ...] * 1e5 ints]] }
+     { centre, bbox, classes: [...], ways: [[code, [lat,lng, lat,lng, ...] * 1e5 ints, name, ref?]] }
+   ref is the OSM route reference (NH44, SH35, MDR 3, …) when the way has one;
+   the TomTom page classifies national, state/district and other roads by it.
 
    Usage: npm run fetch-roads */
 import { writeFileSync, mkdirSync } from 'node:fs';
@@ -101,7 +103,10 @@ for (const el of data.elements || []) {
     hw.startsWith('motorway') || (el.tags && el.tags.junction === 'roundabout');
   /* code = class index, +10 for a slip road / ramp, +100 for a one-way
      carriageway (dual carriageways are mapped as two one-way ways). */
-  ways.push([cls + (isLink ? 10 : 0) + (oneway ? 100 : 0), flat, (el.tags && (el.tags.name || el.tags.ref)) || '']);
+  const tags = el.tags || {};
+  const way = [cls + (isLink ? 10 : 0) + (oneway ? 100 : 0), flat, tags.name || tags.ref || ''];
+  if (tags.ref) way.push(tags.ref);
+  ways.push(way);
 }
 
 const out = { source: 'OpenStreetMap contributors, ODbL', fetched: new Date().toISOString(), centre: CENTRE, bbox, classes: CLASSES, ways };

@@ -20,7 +20,8 @@ import {
 import { gridBounds, gridGeom, toLatLng, toXY, type GridGeom } from './projection';
 import { buildDivergingLut, buildLut, makeScale, niceChangeDomain, type ScaleMode } from './colorScale';
 
-export interface RoadsFile { ways: [number, number[], string][] }
+/* ways: [code, flat lat/lng × 1e5, name, OSM ref when present] */
+export interface RoadsFile { ways: [number, number[], string, string?][] }
 export interface JunctionSpec { id: string; name: string; lat: number; lng: number; veh: number; heavy: number; corridor?: boolean }
 export interface Junction extends JunctionSpec {
   x: number; y: number; snapM: number; road: string; split: Record<ClassKey, number>;
