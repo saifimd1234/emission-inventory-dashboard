@@ -15,6 +15,12 @@ The **TomTom traffic** page needs a TomTom Traffic API key. Copy `.env.example` 
 `.env.local` (git-ignored) and set `VITE_TOMTOM_API_KEY`, then restart `npm run dev`.
 Without a key the page asks for one and keeps it in that browser only.
 
+Congestion can also come from HERE, Mapbox or Google, or an aggregate of all of them —
+pick it under **Congestion source** on the page. Each needs its own key
+(`VITE_HERE_API_KEY`, `VITE_MAPBOX_TOKEN`, `VITE_GOOGLE_MAPS_API_KEY`); see
+[docs/congestion-data-sources.md](docs/congestion-data-sources.md) for where to get them,
+their free tiers, and how the choice changes the emission.
+
 ## Deploying
 
 Deployment is automatic: every push to `main` triggers

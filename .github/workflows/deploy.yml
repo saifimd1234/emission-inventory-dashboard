@@ -30,8 +30,11 @@ jobs:
 
       - run: npm run build
         env:
-          # Repository secret; without it the TomTom page asks for a key in the browser.
+          # Repository secrets; without them the traffic page asks for keys in the browser.
           VITE_TOMTOM_API_KEY: ${{ secrets.TOMTOM_API_KEY }}
+          VITE_HERE_API_KEY: ${{ secrets.HERE_API_KEY }}
+          VITE_MAPBOX_TOKEN: ${{ secrets.MAPBOX_TOKEN }}
+          VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
 
       - uses: actions/configure-pages@v5
 

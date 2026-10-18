@@ -3,7 +3,7 @@
    vehicles of each type × VKT × emission factor gives the total; the total is
    split across national highways, state and district highways and other
    roads, and spread along them per km of road. */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { SetState } from '../App';
 import Slider from '../components/Slider';
 import { Check, Row } from '../components/PanelBits';
@@ -14,8 +14,12 @@ import { CELL_SIZES, CLASS_KEYS, DOMAIN_MAX_KM, DOMAIN_MIN_KM, RAMP_STOPS, ROAD_
 import { MapController, type HoverInfo } from '../gis/mapController';
 import { gridBounds, gridGeom, PRJ_WKT, PROJ4, toXY } from '../gis/projection';
 import { download, fmtChange, fmtG, fmtInt, fmtPct, toAsc } from '../gis/format';
-import type { Area, Metric, RoadInfo, TrafficInspect, TrafficParams, TrafficResult, Vehicle } from '../traffic/engine';
-import { BUILD_KEY, fetchFlowSegment, rasterFlowUrl, storedKey, storeKey, tilesFor, type FlowSegment } from '../traffic/tomtom';
+import type { Area, Metric, RoadInfo, SourceStat, TrafficInspect, TrafficParams, TrafficResult, Vehicle } from '../traffic/engine';
+import { fetchFlowSegment, rasterFlowUrl, tilesFor, type FlowSegment } from '../traffic/tomtom';
+import {
+  BUILD_KEYS, SOURCE, SOURCES, SOURCE_IDS, choiceLabel, googleProbes, initialKeys, neededSources, networkFor, storeKey, type SourceChoice, type SourceId
+} from '../traffic/sources';
+import type { SourceLoad } from '../traffic/trafficWorker';
 import {
   CONGESTED_RATIO, DEFAULT_SHARES, DETAIL, FLOW_FLOOR, MAX_CELLS_PER_SIDE, MAX_TILES, PCU, ROAD_GROUPS, ROAD_TYPES
 } from '../traffic/params';
@@ -26,17 +30,19 @@ type Bounds = [[number, number], [number, number]];
 interface Settings {
   domainKm: number; cellM: number; z: number; metric: Metric; shares: number[]; area: Bounds | null;
   vehicle: Vehicle; applyLevers: boolean; opacity: number; showFlow: boolean; flowOpacity: number; showGrid: boolean; tab: SideTab;
+  source: SourceChoice; weights: Record<SourceId, number>;
 }
 
 const DEFAULTS: Settings = {
   domainKm: 40, cellM: 200, z: 12, metric: 'emission', shares: DEFAULT_SHARES, area: null,
-  vehicle: 'all', applyLevers: true, opacity: 0.85, showFlow: true, flowOpacity: 0.45, showGrid: true, tab: 'emission'
+  vehicle: 'all', applyLevers: true, opacity: 0.85, showFlow: true, flowOpacity: 0.45, showGrid: true, tab: 'emission',
+  source: 'tomtom', weights: { tomtom: 1, here: 1, mapbox: 1, google: 1 }
 };
 
 /* Survives leaving the page and coming back. */
 let saved: Settings = DEFAULTS;
 
-interface LoadInfo { tiles: number; requests: number; failed: number; bytes: number; features: number; segments: number; fetchedFrom: number; fetchedTo: number }
+interface LoadInfo { tiles: number; sources: SourceLoad[] }
 interface SegState { loading: boolean; error: string; seg: FlowSegment | null }
 
 const METRICS: { key: Metric; label: string }[] = [
@@ -44,7 +50,7 @@ const METRICS: { key: Metric; label: string }[] = [
   { key: 'vehicles', label: 'Vehicles' }, { key: 'congestion', label: 'Congestion' }
 ];
 const METRIC_TITLE: Record<Metric, string> = {
-  emission: 'Emission', roadtype: 'Road type', vehicles: 'Vehicles on the road (TomTom estimate)', congestion: 'Congestion (TomTom)'
+  emission: 'Emission', roadtype: 'Road type', vehicles: 'Vehicles on the road (traffic estimate)', congestion: 'Congestion'
 };
 
 const gradient = (stops: [number, string][]) => 'linear-gradient(90deg,' + stops.map(([t, c]) => `${c} ${t * 100}%`).join(',') + ')';
@@ -76,7 +82,13 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
   const [s, setS] = useState<Settings>(saved);
   const set = (patch: Partial<Settings>) => setS(prev => (saved = { ...prev, ...patch }));
 
-  const [key, setKey] = useState(() => BUILD_KEY || storedKey());
+  const [keys, setKeys] = useState(initialKeys);
+  /* TomTom's own key: the traffic lines on the map and the clicked-point speed. */
+  const key = keys.tomtom;
+  const net = networkFor(keys);
+  const need = neededSources(s.source, keys);
+  const needKey = need.map(id => id + '=' + keys[id]).join('|');
+  const chosenKeyMissing = s.source !== 'aggregated' && !keys[s.source];
   const mapEl = useRef<HTMLDivElement>(null);
   const ctrl = useRef<MapController | null>(null);
   const worker = useRef<Worker | null>(null);
@@ -116,14 +128,18 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
       ef[c] = fleetEF(fl, c, state.species);
       classScale[c] = fl[c].count / classes.find(k => k.key === c)!.count;
     });
-    return { domainKm: s.domainKm, cellM: s.cellM, species: state.species, vehicle: s.vehicle, ef, classScale, shares: s.shares, area, metric: s.metric };
-  }, [s, area, state.species, v.scenFleet, baseFleet]);
+    return {
+      domainKm: s.domainKm, cellM: s.cellM, species: state.species, vehicle: s.vehicle, ef, classScale, shares: s.shares, area, metric: s.metric,
+      source: s.source, network: net, weights: s.weights
+    };
+  }, [s, area, state.species, v.scenFleet, baseFleet, net]);
   const runKey = JSON.stringify(params);
 
   const tileSet = useMemo(() => {
     const g = gridGeom(s.domainKm, s.cellM, MAX_CELLS_PER_SIDE);
-    const tiles = tilesFor(gridBounds(g), s.z);
-    return { tiles, n: g.n, id: s.z + ':' + tiles.map(t => t.join(',')).join(';') };
+    const bounds = gridBounds(g);
+    const tiles = tilesFor(bounds, s.z);
+    return { tiles, bounds, probes: googleProbes(bounds).length, n: g.n, id: s.z + ':' + tiles.map(t => t.join(',')).join(';') };
   }, [s.domainKm, s.cellM, s.z]);
   const tooMany = tileSet.tiles.length > MAX_TILES;
 
@@ -171,16 +187,19 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
     return () => { c.cancelDraw?.(); w.terminate(); c.destroy(); ctrl.current = null; worker.current = null; };
   }, []);
 
-  /* ── fetch the flow tiles for the grid footprint ──────────────────── */
+  /* ── fetch each needed source's traffic for the grid footprint ────── */
   useEffect(() => {
-    if (!key || tooMany || !worker.current) return;
+    if (!need.length || tooMany || !worker.current) return;
     loadReq.current += 1;
     setError('');
-    setProgress({ done: 0, total: tileSet.tiles.length * 2 });
+    setProgress({ done: 0, total: 0 });
     const roadsUrl = new URL('data/bengaluru-roads.json', new URL(import.meta.env.BASE_URL, window.location.href)).href;
-    worker.current.postMessage({ type: 'load', reqId: loadReq.current, key, z: s.z, tiles: tileSet.tiles, refresh: refreshNext.current, roadsUrl });
+    worker.current.postMessage({
+      type: 'load', reqId: loadReq.current, need: need.map(id => ({ id, key: keys[id] })), z: s.z, tiles: tileSet.tiles, bounds: tileSet.bounds,
+      refresh: refreshNext.current, roadsUrl
+    });
     refreshNext.current = false;
-  }, [key, tileSet.id, tooMany, refreshSeq]);
+  }, [needKey, tileSet.id, tooMany, refreshSeq]);
 
   /* ── recompute on any input change, once a snapshot is in ─────────── */
   useEffect(() => {
@@ -214,8 +233,12 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
   };
 
   const refresh = () => { refreshNext.current = true; setRefreshSeq(x => x + 1); };
-  const saveKey = (k: string) => { storeKey(k); setKey(k); };
-  const forgetKey = () => { storeKey(''); setKey(BUILD_KEY); setLoadInfo(null); setResult(null); ctrl.current?.setOverlayTiles(null); };
+  const saveKey = (id: SourceId, k: string) => { storeKey(id, k); setKeys(prev => ({ ...prev, [id]: k })); };
+  const forgetKey = (id: SourceId) => {
+    storeKey(id, '');
+    setKeys(prev => ({ ...prev, [id]: BUILD_KEYS[id] }));
+    if (id === net) { setLoadInfo(null); setResult(null); }
+  };
   const startDraw = () => {
     setDrawing(true);
     ctrl.current?.drawBox(b => { setDrawing(false); if (b) set({ area: b }); });
@@ -251,19 +274,31 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
     ? (s.area && area ? `drawn area · ${result.areaKm2 < 10 ? result.areaKm2.toFixed(1) : fmtInt(result.areaKm2)} km²` : `whole grid · ${(result.geom.n * result.geom.cell / 1000).toFixed(0)} × ${(result.geom.n * result.geom.cell / 1000).toFixed(0)} km`)
     : '';
 
-  const status = !key ? 'Add a TomTom API key to load live traffic'
+  /* All sources of the last load together: when, how many requests, how much. */
+  const snap = useMemo(() => {
+    const xs = loadInfo?.sources.filter(x => x.fetchedTo) || [];
+    if (!xs.length) return null;
+    return {
+      from: Math.min(...xs.map(x => x.fetchedFrom)), to: Math.max(...xs.map(x => x.fetchedTo)),
+      requests: xs.reduce((a, x) => a + x.requests, 0), bytes: xs.reduce((a, x) => a + x.bytes, 0), failed: xs.reduce((a, x) => a + x.failed, 0)
+    };
+  }, [loadInfo]);
+  const sourceTag = s.source === 'tomtom' ? '' : '_' + s.source;
+
+  const status = !net ? (keys.google ? 'Google gives traffic on probe routes only — add a TomTom, HERE or Mapbox key for the road network' : 'Add a TomTom API key to load live traffic')
     : tooMany ? `${tileSet.tiles.length} tiles a style is over the ${MAX_TILES} limit — shrink the grid or use Main roads`
     : error ? error
-    : progress ? `Loading TomTom traffic… ${progress.done} / ${progress.total}`
+    : chosenKeyMissing ? `No ${SOURCE[s.source as SourceId].label} ${SOURCE[s.source as SourceId].keyName} — showing ${SOURCE[net].label} congestion`
+    : progress ? `Loading traffic… ${progress.done} / ${progress.total || '…'}`
     : busy ? 'Computing…'
-    : geom && loadInfo ? `${fmtInt(geom.n)} × ${fmtInt(geom.n)} cells · TomTom ${clock(loadInfo.fetchedTo)} · ${result!.ms} ms`
-    : 'Waiting for TomTom…';
+    : geom && snap ? `${fmtInt(geom.n)} × ${fmtInt(geom.n)} cells · ${result!.missing && result!.network ? SOURCE[result!.network].label : choiceLabel(s.source)} ${clock(snap.to)} · ${result!.ms} ms`
+    : 'Waiting for traffic…';
 
   const legendFoot: Record<Metric, string> = {
     emission: 'g/hr per cell = road length of each type × its emission per km · log scale, 3 decades',
     roadtype: 'the road type with the most length in each cell, from OpenStreetMap route numbers',
     vehicles: `vehicles on the road in each cell now · ${vehicleName.toLowerCase()} · log scale, 3 decades`,
-    congestion: '1 − current / free-flow speed · TomTom'
+    congestion: `1 − current / free-flow speed · ${s.source === 'aggregated' ? 'aggregate of the sources' : choiceLabel(s.source)}`
   };
 
   const exportAsc = () => {
@@ -274,7 +309,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
       const row = Math.floor(i / n), col = i % n;
       return row >= r0 && row <= r1 && col >= c0 && col <= c1 && r.fields.length[i] > 0 && x >= 0 ? x : -9999;
     });
-    const tag = `bengaluru_${s.metric}${s.metric === 'emission' ? '_' + state.species + '_' + s.vehicle : ''}_${r.geom.cell}m`;
+    const tag = `bengaluru_${s.metric}${s.metric === 'emission' ? '_' + state.species + '_' + s.vehicle : ''}${sourceTag}_${r.geom.cell}m`;
     download(tag + '.asc', toAsc(vals, r.geom));
     download(tag + '.prj', PRJ_WKT);
   };
@@ -282,7 +317,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
     if (!result) return;
     const num = (x: number) => +x.toPrecision(6);
     const out = [
-      `# ${spec.label} emission, ${areaLabel}, TomTom ${loadInfo ? new Date(loadInfo.fetchedTo).toISOString() : ''}`,
+      `# ${spec.label} emission, ${areaLabel}, congestion ${choiceLabel(s.source)} on the ${result.network ? SOURCE[result.network].label : ''} road network, ${snap ? new Date(snap.to).toISOString() : ''}`,
       '# By vehicle type: emission = vehicles x VKT x emission factor',
       'vehicle_type,vehicles_on_road,vkt_per_vehicle_km_hr,vehicle_km_hr,ef_g_km,emission_g_hr',
       ...classRows.filter(r => r.active).map(r => [r.key, num(r.n), num(r.vktPer), num(r.vk), num(r.ef), num(r.e)].join(',')),
@@ -292,7 +327,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
       'road_type,share,emission_g_hr,road_km,emission_g_hr_per_km,longest_roads',
       ...result.groups.map((g, gi) => [ROAD_GROUPS[gi].name, g.share, num(g.emission), num(g.lenKm), num(g.perKm), '"' + g.roads.map(x => x.name).join('; ') + '"'].join(','))
     ];
-    download(`bengaluru_emission_${state.species}_${s.vehicle}.csv`, out.join('\n') + '\n', 'text/csv');
+    download(`bengaluru_emission_${state.species}_${s.vehicle}${sourceTag}.csv`, out.join('\n') + '\n', 'text/csv');
   };
 
   return (
@@ -311,6 +346,13 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
             {classes.map(c => <option key={c.key} value={c.key}>{c.name}</option>)}
           </select>
         </label>
+        <label className="gis-field">
+          <span className="eyebrow">Congestion source</span>
+          <select className="field-select" value={s.source} onChange={e => set({ source: e.target.value as SourceChoice })}>
+            {SOURCES.map(x => <option key={x.id} value={x.id}>{x.label}{x.network ? '' : ' (probe routes)'}{keys[x.id] ? '' : ' — no key'}</option>)}
+            <option value="aggregated">Aggregated (every source with a key)</option>
+          </select>
+        </label>
         <div className="gis-field">
           <span className="eyebrow">Show</span>
           <div className="seg-row">
@@ -320,9 +362,9 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
           </div>
         </div>
         <div className="gis-status" role="status">
-          <span className={'gis-dot' + (progress || busy ? ' busy' : error || tooMany || !key ? ' err' : '')} />
+          <span className={'gis-dot' + (progress || busy ? ' busy' : error || tooMany || !net || chosenKeyMissing ? ' err' : '')} />
           <span>{status}</span>
-          {key && !tooMany && <button type="button" className="tab tab-xs" onClick={refresh} disabled={!!progress}>Refresh</button>}
+          {net && !tooMany && <button type="button" className="tab tab-xs" onClick={refresh} disabled={!!progress}>Refresh</button>}
         </div>
       </div>
 
@@ -358,7 +400,10 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
 
           <HoverBox register={fn => { hoverSink.current = fn; }} result={resultRef} metric={s.metric} speciesLabel={spec.label} />
           <button type="button" className="tab tab-xs gis-fit" onClick={() => ctrl.current?.fitGrid()}>Fit grid</button>
-          {!key && <KeyForm onSave={saveKey} />}
+          {(!net || chosenKeyMissing) && (
+            <KeyForm key={chosenKeyMissing ? s.source : 'tomtom'} source={chosenKeyMissing ? s.source as SourceId : 'tomtom'} onSave={saveKey}
+              onClose={chosenKeyMissing && net ? () => set({ source: net }) : undefined} />
+          )}
         </div>
 
         <div className="gis-side">
@@ -387,12 +432,16 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
               </div>
               {result && (
                 <dl className="gis-dl">
-                  <dt>TomTom speed</dt><dd>{fmtKmh(result.traffic.meanSpeed)} (free flow {fmtKmh(result.traffic.freeFlow)})</dd>
+                  <dt>Speed</dt><dd>{fmtKmh(result.traffic.meanSpeed)} (free flow {fmtKmh(result.traffic.freeFlow)})</dd>
                   <dt>Congestion</dt><dd>+{(result.traffic.congestionLevel * 100).toFixed(0)}% travel time</dd>
                   <dt>Congested roads</dt><dd>{fmtPct(result.traffic.congestedShare)} below half of free flow</dd>
                 </dl>
               )}
-              <p className="small pretty" style={{ margin: 0 }}>TomTom reports speed and congestion on every road segment, not vehicle counts or types. The number of vehicles of each type is estimated from that traffic — see How it is built.</p>
+              <p className="small pretty" style={{ margin: 0 }}>Traffic providers report speed and congestion, not vehicle counts or types. The number of vehicles of each type is estimated from that traffic — see How it is built.</p>
+
+              <div className="gis-sub">Congestion source · {choiceLabel(s.source)}</div>
+              <SourcePanel choice={s.source} result={result} loads={loadInfo?.sources || []} keys={keys} weights={s.weights}
+                setWeight={(id, x) => set({ weights: { ...s.weights, [id]: x } })} />
 
               <div className="kicker" style={{ marginTop: 4 }}>2 · Split by road type</div>
               {ROAD_GROUPS.map((g, gi) => {
@@ -433,10 +482,12 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
                   <Slider label="Traffic line opacity" value={s.flowOpacity} min={0.2} max={1} step={0.05} onChange={x => set({ flowOpacity: x })} />
                 </Row>
               )}
-              {loadInfo && (
+              {snap && (
                 <dl className="gis-dl">
-                  <dt>Snapshot</dt><dd>{clock(loadInfo.fetchedFrom) === clock(loadInfo.fetchedTo) ? clock(loadInfo.fetchedTo) : `${clock(loadInfo.fetchedFrom)}–${clock(loadInfo.fetchedTo)}`}</dd>
-                  <dt>TomTom tiles</dt><dd>{loadInfo.requests} requests · {(loadInfo.bytes / 1e6).toFixed(1)} MB{loadInfo.failed ? ` · ${loadInfo.failed} failed` : ''}</dd>
+                  <dt>Snapshot</dt><dd>{clock(snap.from) === clock(snap.to) ? clock(snap.to) : `${clock(snap.from)}–${clock(snap.to)}`}</dd>
+                  {loadInfo!.sources.map(x => (
+                    <Fragment key={x.id}><dt>{SOURCE[x.id].label}</dt><dd>{x.requests} requests · {(x.bytes / 1e6).toFixed(1)} MB{x.failed ? ` · ${x.failed} failed` : ''}</dd></Fragment>
+                  ))}
                 </dl>
               )}
             </section>
@@ -463,7 +514,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
                 <dt>Cells with a road</dt><dd>{result ? `${fmtInt(result.roadCells)} (${fmtPct(result.roadCells / (result.geom.n * result.geom.n))})` : '—'}</dd>
                 <dt>TomTom tiles</dt><dd>{tileSet.tiles.length} × 2 styles, zoom {s.z}</dd>
               </dl>
-              <p className="small pretty" style={{ margin: 0 }}>{DETAIL.find(d => d.z === s.z)?.note}. Each load costs {tileSet.tiles.length * 2} of the TomTom tile allowance; clicking the map costs one more request.</p>
+              <p className="small pretty" style={{ margin: 0 }}>{DETAIL.find(d => d.z === s.z)?.note}. Each load costs {tileSet.tiles.length * 2} of the TomTom tile allowance; clicking the map costs one more request. Other sources, when used: HERE {tileSet.tiles.length} flow requests, Mapbox {tileSet.tiles.length} tiles, Google {tileSet.probes} routes.</p>
               {Math.round(s.domainKm * 1000 / s.cellM) > MAX_CELLS_PER_SIDE && <p className="gis-warn">Capped at {MAX_CELLS_PER_SIDE} cells a side — the grid is trimmed to {(MAX_CELLS_PER_SIDE * s.cellM / 1000).toFixed(0)} km at this cell size.</p>}
               {tooMany && <p className="gis-warn">{tileSet.tiles.length} tiles per style is over the {MAX_TILES} limit. Shrink the grid or switch to Main roads.</p>}
 
@@ -473,11 +524,9 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
                 <Slider label="Grid opacity" value={s.opacity} min={0.2} max={1} step={0.02} onChange={x => set({ opacity: x })} />
               </Row>
 
-              <div className="gis-sub">TomTom API key</div>
-              <p className="small pretty" style={{ margin: 0 }}>
-                {BUILD_KEY ? 'From the build (VITE_TOMTOM_API_KEY).' : key ? 'Pasted into this browser; not sent anywhere but TomTom.' : 'None yet.'}
-              </p>
-              {!BUILD_KEY && key && <button type="button" className="tab tab-xs" style={{ alignSelf: 'flex-start' }} onClick={forgetKey}>Forget this key</button>}
+              <div className="gis-sub">API keys</div>
+              {SOURCE_IDS.map(id => <KeyRow key={id} id={id} value={keys[id]} onSave={k => saveKey(id, k)} onForget={() => forgetKey(id)} />)}
+              <p className="small pretty" style={{ margin: 0 }}>Where to get each key and what its free tier allows: <code>docs/congestion-data-sources.md</code>.</p>
               <button type="button" className="tab tab-xs" style={{ alignSelf: 'flex-start' }} onClick={() => { ctrl.current?.cancelDraw?.(); saved = DEFAULTS; setS(DEFAULTS); }}>Reset map settings</button>
             </section>
           )}
@@ -487,7 +536,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
       <section className="blueprint panel">
         <div className="panel-head">
           <h4>Emission by vehicle type</h4>
-          <span className="meta">{spec.label} · {areaLabel}{loadInfo ? ' · TomTom ' + clock(loadInfo.fetchedTo) : ''}{leversOn ? ' · with levers' : ''}</span>
+          <span className="meta">{spec.label} · {areaLabel}{snap ? ' · ' + choiceLabel(s.source) + ' ' + clock(snap.to) : ''}{leversOn ? ' · with levers' : ''}</span>
         </div>
         <div className="gis-table-wrap">
           <table className="gis-table compact">
@@ -591,19 +640,92 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
 
 /* ── pieces ──────────────────────────────────────────────────────────── */
 
-function KeyForm({ onSave }: { onSave: (k: string) => void }) {
+function KeyForm({ source, onSave, onClose }: { source: SourceId; onSave: (id: SourceId, k: string) => void; onClose?: () => void }) {
   const [k, setK] = useState('');
+  const d = SOURCE[source];
   return (
     <div className="tt-key">
-      <form className="tt-key-card" onSubmit={e => { e.preventDefault(); if (k.trim()) onSave(k.trim()); }}>
-        <div className="kicker">TomTom API key needed</div>
+      <form className="tt-key-card" onSubmit={e => { e.preventDefault(); if (k.trim()) onSave(source, k.trim()); }}>
+        <div className="kicker">{d.label} {d.keyName} needed</div>
         <p className="small pretty" style={{ margin: 0 }}>
-          Put <code>VITE_TOMTOM_API_KEY=…</code> in <code>.env.local</code> and restart the dev server (or set the <code>TOMTOM_API_KEY</code> secret for the deployed site), or paste a key here. A pasted key is kept in this browser only.
+          Put <code>{d.env}=…</code> in <code>.env.local</code> and restart the dev server (or set the <code>{d.env.replace(/^VITE_/, '')}</code> secret for the deployed site), or paste a key here. A pasted key is kept in this browser only. Get one at <a href={d.signup} target="_blank" rel="noreferrer">{d.signup.replace(/^https:\/\//, '')}</a>.
         </p>
-        <input className="tt-input" value={k} onChange={e => setK(e.target.value)} placeholder="TomTom API key" autoComplete="off" spellCheck={false} />
-        <button type="submit" className="tab on" style={{ alignSelf: 'flex-start' }} disabled={!k.trim()}>Use this key</button>
+        <input className="tt-input" value={k} onChange={e => setK(e.target.value)} placeholder={`${d.label} ${d.keyName}`} autoComplete="off" spellCheck={false} />
+        <div style={{ display: 'flex', gap: 4 }}>
+          <button type="submit" className="tab on" disabled={!k.trim()}>Use this key</button>
+          {onClose && <button type="button" className="tab" onClick={onClose}>Cancel</button>}
+        </div>
       </form>
     </div>
+  );
+}
+
+/* One source's key in the Map & grid tab: where it comes from, or a box to paste one. */
+function KeyRow({ id, value, onSave, onForget }: { id: SourceId; value: string; onSave: (k: string) => void; onForget: () => void }) {
+  const [k, setK] = useState('');
+  const d = SOURCE[id];
+  if (value) {
+    return (
+      <div className="gis-row-head">
+        <span>{d.label} <span className="small">{BUILD_KEYS[id] ? `from the build (${d.env})` : 'pasted in this browser'}</span></span>
+        {!BUILD_KEYS[id] && <button type="button" className="tab tab-xs" onClick={onForget}>Forget</button>}
+      </div>
+    );
+  }
+  return (
+    <form className="tt-key-row" onSubmit={e => { e.preventDefault(); if (k.trim()) { onSave(k.trim()); setK(''); } }}>
+      <span>{d.label}</span>
+      <input className="tt-input" value={k} onChange={e => setK(e.target.value)} placeholder={d.keyName} autoComplete="off" spellCheck={false} aria-label={`${d.label} ${d.keyName}`} />
+      <button type="submit" className="tab tab-xs" disabled={!k.trim()}>Add</button>
+    </form>
+  );
+}
+
+/* Every source next to each other: its reading of the network's roads, how
+   much of them it covers, and its weight in the aggregate. */
+function SourcePanel({ choice, result, loads, keys, weights, setWeight }: {
+  choice: SourceChoice; result: TrafficResult | null; loads: SourceLoad[]; keys: Record<SourceId, string>;
+  weights: Record<SourceId, number>; setWeight: (id: SourceId, x: number) => void;
+}) {
+  const stat = (id: SourceId): SourceStat | undefined => result?.sources.find(x => x.id === id);
+  const net = result?.network;
+  const agg = choice === 'aggregated';
+  return (
+    <>
+      <table className="gis-table compact tt-src-table">
+        <thead>
+          <tr><th>Source</th><th className="r" title="Mean current / free-flow speed on the roads it reports">Speed ratio</th><th className="r" title="Share of the network's road with a reading from this source">Coverage</th><th>Status</th></tr>
+        </thead>
+        <tbody>
+          {SOURCES.map(d => {
+            const st = stat(d.id), ld = loads.find(x => x.id === d.id);
+            const state = !keys[d.id] ? 'no key' : ld?.error ? ld.error : !st?.loaded ? 'not loaded' : d.id === net ? (st.used ? 'network · used' : 'network') : st.used ? 'used' : 'loaded';
+            return (
+              <tr key={d.id} className={st?.used ? '' : 'tt-dim'}>
+                <td className="hd">{d.label}</td>
+                <td className="r">{st?.loaded ? st.meanRatio.toFixed(2) : '—'}</td>
+                <td className="r">{st?.loaded ? fmtShare(st.coverage) : '—'}</td>
+                <td className="small tt-src-state">{state}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {agg && SOURCES.filter(d => stat(d.id)?.loaded).map(d => (
+        <Row key={d.id} label={`${d.label} weight`} value={'× ' + (weights[d.id] ?? 1).toFixed(1)}>
+          <Slider label={`${d.label} weight in the aggregate`} value={weights[d.id] ?? 1} min={0} max={3} step={0.1} onChange={x => setWeight(d.id, x)} />
+        </Row>
+      ))}
+      {result?.missing && <p className="gis-warn">{choiceLabel(choice)} is not loaded — showing {net ? SOURCE[net].label : 'the network'} congestion.</p>}
+      <p className="small pretty" style={{ margin: 0 }}>
+        {net ? <>Vehicles are estimated on the {SOURCE[net].label} road network. </> : null}
+        {agg
+          ? 'Each 500 m block takes the weighted mean speed ratio of every source with a reading there, and the network\'s ratios are scaled to it.'
+          : choice !== net && !result?.missing
+            ? `On each 500 m block ${choiceLabel(choice)}'s mean speed ratio replaces the network's; blocks it has no reading for get its average difference from the network.`
+            : 'Switch the source to see how a different provider\'s congestion changes the emission.'}
+      </p>
+    </>
   );
 }
 
@@ -709,13 +831,13 @@ function Inspector({ r, speciesLabel, on }: { r: TrafficInspect; speciesLabel: s
         </table>
       ) : <p className="meta" style={{ margin: 0 }}>No mapped road in this cell, so no emission.</p>}
 
-      <div className="gis-insp-sub"><span>Vehicles in this cell now · TomTom estimate</span></div>
+      <div className="gis-insp-sub"><span>Vehicles in this cell now · traffic estimate</span></div>
       <div className="gis-insp-roads">
         {classes.map((c, ci) => on(c.key) && r.vehicles[ci] > 0 && <span key={c.key}><b>{fmtN(r.vehicles[ci])}</b> {c.short}</span>)}
-        {nTot <= 0 && <span className="small">No TomTom traffic in this cell.</span>}
+        {nTot <= 0 && <span className="small">No traffic reported in this cell.</span>}
       </div>
       <dl className="gis-dl">
-        <dt>TomTom speed</dt><dd>{fmtKmh(r.speed)}{r.speed != null && !r.measured ? ' (from the ratio)' : ''}</dd>
+        <dt>Speed</dt><dd>{fmtKmh(r.speed)}{r.speed != null && !r.measured ? ' (from the ratio)' : ''}</dd>
         <dt>Congestion</dt><dd>{r.congestion != null ? fmtPct(r.congestion) + ' below free flow' : '—'}</dd>
       </dl>
       <div className="small">{r.lat.toFixed(5)}° N, {r.lng.toFixed(5)}° E · {speciesLabel}</div>

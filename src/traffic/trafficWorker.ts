@@ -1,43 +1,36 @@
 /* Web Worker host for the traffic grid. Loads the OpenStreetMap road network
-   once, fetches TomTom vector flow tiles (relative and absolute speed) for the
-   grid's footprint, keeps them for the session, and answers compute / inspect /
-   road requests against the snapshot. */
-import { readMvt } from './mvt';
-import { TrafficEngine, tileSegments, type RoadsFile, type TileSegs, type TrafficParams } from './engine';
-import { httpMessage, vectorFlowUrl, type FlowStyle } from './tomtom';
+   once, fetches each congestion source the page needs for the grid's
+   footprint (TomTom flow tiles, HERE flow, Mapbox traffic tiles, Google
+   probe routes), keeps every response for the session, and answers compute /
+   inspect / road requests against the snapshot. */
+import { TrafficEngine, type RoadsFile, type TileSegs, type TrafficParams } from './engine';
+import { FatalError, planJobs, type Part } from './providers';
+import { SOURCE, type SourceId } from './sources';
 import { FETCH_CONCURRENCY } from './params';
 
+type Bounds = [[number, number], [number, number]];
 type Msg =
-  | { type: 'load'; reqId: number; key: string; z: number; tiles: [number, number][]; refresh: boolean; roadsUrl: string }
+  | { type: 'load'; reqId: number; need: { id: SourceId; key: string }[]; z: number; tiles: [number, number][]; bounds: Bounds; refresh: boolean; roadsUrl: string }
   | { type: 'compute'; reqId: number; params: TrafficParams }
   | { type: 'inspect'; row: number; col: number }
   | { type: 'road'; lat: number; lng: number };
 
-interface Cached { segs: TileSegs; bytes: number; features: number; at: number }
+/* What one source's load gave, for the page. */
+export interface SourceLoad {
+  id: SourceId; requests: number; failed: number; bytes: number; features: number; segments: number;
+  fetchedFrom: number; fetchedTo: number; error: string;
+}
 
 const post = (m: unknown, transfer: Transferable[] = []) =>
   (self as unknown as { postMessage(m: unknown, t: Transferable[]): void }).postMessage(m, transfer);
 
-const STYLES: FlowStyle[] = ['relative', 'absolute'];
 const engine = new TrafficEngine();
-const cache = new Map<string, Cached>();
+const cache = new Map<string, Part>();
 let loaded = false;
+let loading = 0;
 let latestLoad = 0;
 let pending: Extract<Msg, { type: 'compute' }> | null = null;
 let roads: Promise<void> | null = null;
-
-class FatalError extends Error {}
-
-async function fetchTile(style: FlowStyle, z: number, x: number, y: number, key: string): Promise<Cached> {
-  const res = await fetch(vectorFlowUrl(style, z, x, y, key));
-  if (!res.ok) {
-    const msg = httpMessage(res.status);
-    throw res.status === 401 || res.status === 403 || res.status === 429 ? new FatalError(msg) : new Error(msg);
-  }
-  const buf = new Uint8Array(await res.arrayBuffer());
-  const layers = readMvt(buf);
-  return { segs: tileSegments(layers, z, x, y), bytes: buf.length, features: layers.reduce((s, l) => s + l.features.length, 0), at: Date.now() };
-}
 
 async function load(m: Extract<Msg, { type: 'load' }>) {
   latestLoad = m.reqId;
@@ -46,21 +39,26 @@ async function load(m: Extract<Msg, { type: 'load' }>) {
     return r.json() as Promise<RoadsFile>;
   }).then(f => engine.setRoads(f)).catch(e => { roads = null; throw e; });
   if (m.refresh) cache.clear();
-  const jobs: { id: string; style: FlowStyle; x: number; y: number }[] = [];
-  for (const style of STYLES) for (const [x, y] of m.tiles) jobs.push({ id: `${style}/${m.z}/${x}/${y}`, style, x, y });
+
+  const jobs = m.need.flatMap(({ id, key }) => planJobs(id, m.z, m.tiles, m.bounds).map(j => ({ ...j, source: id, key })));
   const todo = jobs.filter(j => !cache.has(j.id));
-  let done = jobs.length - todo.length, failed = 0, fatal: string | null = null, next = 0;
+  const fatal = new Map<SourceId, string>(), failed = new Map<SourceId, number>(), lastError = new Map<SourceId, string>();
+  let done = jobs.length - todo.length, next = 0;
   post({ type: 'progress', reqId: m.reqId, done, total: jobs.length });
 
   const worker = async () => {
-    while (next < todo.length && !fatal) {
+    while (next < todo.length) {
       const j = todo[next++];
-      try {
-        cache.set(j.id, await fetchTile(j.style, m.z, j.x, j.y, m.key));
-      } catch (e) {
-        if (e instanceof FatalError) fatal = e.message;
-        failed++;
-      }
+      if (!fatal.has(j.source)) {
+        try {
+          cache.set(j.id, await j.run(j.key));
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (e instanceof FatalError) fatal.set(j.source, msg);
+          lastError.set(j.source, msg);
+          failed.set(j.source, (failed.get(j.source) || 0) + 1);
+        }
+      } else failed.set(j.source, (failed.get(j.source) || 0) + 1);
       done++;
       if (m.reqId === latestLoad) post({ type: 'progress', reqId: m.reqId, done, total: jobs.length });
     }
@@ -68,27 +66,35 @@ async function load(m: Extract<Msg, { type: 'load' }>) {
   await Promise.all(Array.from({ length: FETCH_CONCURRENCY }, worker));
   await roads;
   if (m.reqId !== latestLoad) return;
-  if (fatal) { post({ type: 'error', message: fatal }); return; }
 
-  const got = (style: FlowStyle) => jobs.filter(j => j.style === style).map(j => cache.get(j.id)).filter((c): c is Cached => !!c);
-  const rel = got('relative'), abs = got('absolute');
-  if (!rel.length) { post({ type: 'error', message: 'No TomTom flow tiles could be loaded' }); return; }
-  engine.setSegments(rel.map(c => c.segs), abs.map(c => c.segs));
-  loaded = true;
-  const all = rel.concat(abs);
-  post({
-    type: 'loaded', reqId: m.reqId, tiles: m.tiles.length, requests: jobs.length, failed,
-    bytes: all.reduce((s, c) => s + c.bytes, 0), features: all.reduce((s, c) => s + c.features, 0),
-    segments: engine.segmentCount,
-    fetchedFrom: Math.min(...all.map(c => c.at)), fetchedTo: Math.max(...all.map(c => c.at))
+  const sources: SourceLoad[] = m.need.map(({ id }) => {
+    const parts = jobs.filter(j => j.source === id).map(j => cache.get(j.id)).filter((c): c is Part => !!c);
+    const rel = parts.map(p => p.rel).filter((x): x is TileSegs => !!x);
+    const abs = parts.map(p => p.abs).filter((x): x is TileSegs => !!x);
+    const any = rel.some(t => t.type.length > 0);
+    const error = fatal.get(id) || (!any ? lastError.get(id) || `No ${SOURCE[id].label} traffic in this area` : '');
+    if (fatal.has(id) || !any) engine.dropSource(id); else engine.setSource(id, rel, abs);
+    const at = parts.map(p => p.at);
+    return {
+      id, requests: jobs.filter(j => j.source === id).length, failed: failed.get(id) || 0,
+      bytes: parts.reduce((s, p) => s + p.bytes, 0), features: parts.reduce((s, p) => s + p.features, 0),
+      segments: engine.segments(id), fetchedFrom: at.length ? Math.min(...at) : 0, fetchedTo: at.length ? Math.max(...at) : 0, error
+    };
   });
-  if (pending) { const p = pending; pending = null; handle(p); }
+  /* Nothing to estimate vehicles on: every source that can carry the road
+     network failed. The engine falls back to the next one that loaded. */
+  if (!sources.some(x => SOURCE[x.id].network && !x.error)) {
+    post({ type: 'error', message: sources.find(x => x.error)?.error || 'No congestion source' });
+    return;
+  }
+  loaded = true;
+  post({ type: 'loaded', reqId: m.reqId, tiles: m.tiles.length, sources });
 }
 
 function handle(m: Msg) {
   try {
     if (m.type === 'compute') {
-      if (!loaded) { pending = m; return; }
+      if (!loaded || loading) { pending = m; return; }
       const res = engine.compute(m.reqId, m.params);
       post(res, [res.rgba.buffer, ...Object.values(res.fields).map(f => f.buffer)]);
     } else if (m.type === 'inspect') {
@@ -104,6 +110,12 @@ function handle(m: Msg) {
 self.onmessage = (e: MessageEvent<Msg>) => {
   const m = e.data;
   if (m.type === 'load') {
-    load(m).catch(err => post({ type: 'error', message: 'Could not load TomTom traffic: ' + (err instanceof Error ? err.message : String(err)) }));
+    loading++;
+    load(m)
+      .catch(err => post({ type: 'error', message: 'Could not load traffic: ' + (err instanceof Error ? err.message : String(err)) }))
+      .finally(() => {
+        loading--;
+        if (!loading && pending) { const p = pending; pending = null; handle(p); }
+      });
   } else handle(m);
 };

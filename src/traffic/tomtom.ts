@@ -1,21 +1,10 @@
-/* TomTom Traffic API: key lookup, web-Mercator tile maths and the three
+/* TomTom Traffic API: web-Mercator tile maths and the three
    endpoints the traffic page uses — raster flow tiles for the map, vector
    flow tiles for the grid, and flow segment data for a clicked point. */
+import { httpMessage } from './sources';
 
 const API = 'https://api.tomtom.com/traffic';
 const DEG = Math.PI / 180;
-const STORE = 'tomtom-api-key';
-
-/* Build-time key (VITE_TOMTOM_API_KEY in .env.local or the deploy secret),
-   else one pasted into the page and kept in this browser only. */
-export const BUILD_KEY: string = (import.meta.env.VITE_TOMTOM_API_KEY || '').trim();
-
-export function storedKey() {
-  try { return localStorage.getItem(STORE) || ''; } catch { return ''; }
-}
-export function storeKey(k: string) {
-  try { if (k) localStorage.setItem(STORE, k); else localStorage.removeItem(STORE); } catch { /* private mode */ }
-}
 
 export const tileX = (lng: number, z: number) => (lng + 180) / 360 * 2 ** z;
 export const tileY = (lat: number, z: number) => {
@@ -63,11 +52,4 @@ export async function fetchFlowSegment(lat: number, lng: number, key: string, zo
     confidence: d.confidence, roadClosure: !!d.roadClosure,
     coords: (d.coordinates?.coordinate || []).map((c: { latitude: number; longitude: number }) => [c.latitude, c.longitude])
   };
-}
-
-export function httpMessage(status: number) {
-  if (status === 401 || status === 403) return `TomTom rejected the API key (HTTP ${status})`;
-  if (status === 429) return 'TomTom rate limit reached (HTTP 429) — wait a minute and refresh';
-  if (status === 400) return 'No road found here (HTTP 400)';
-  return `TomTom request failed (HTTP ${status})`;
 }

@@ -65,3 +65,32 @@ export const DETAIL = [
 export const MAX_TILES = 150;          /* per style, per load */
 export const MAX_CELLS_PER_SIDE = 600;
 export const FETCH_CONCURRENCY = 6;
+
+/* ── congestion sources other than TomTom ───────────────────────────────
+   Each is turned into the TomTom vocabulary above: a speed ratio r and a
+   ROAD_TYPES name. Ratios for category-only sources are placeholders —
+   calibrate them against TomTom or HERE speeds on the same roads. */
+
+/* Congestion is compared between sources on blocks of this size (m), coarse
+   enough that two providers' drawings of the same road land in one block. */
+export const MATCH_M = 500;
+/* A source must have this much road in a block (direction-km) to count there. */
+export const MATCH_MIN_KM = 0.05;
+
+/* Mapbox Traffic v1: `congestion` class → speed ratio, `class` → road type. */
+export const MAPBOX_RATIO: Record<string, number> = { low: 0.85, moderate: 0.6, heavy: 0.35, severe: 0.15 };
+export const MAPBOX_ROAD: Record<string, string> = {
+  motorway: 'Motorway', motorway_link: 'Motorway', trunk: 'International road', trunk_link: 'International road',
+  primary: 'Major road', primary_link: 'Major road', secondary: 'Secondary road', tertiary: 'Connecting road',
+  link: 'Connecting road', street: 'Local road', service: 'Minor local road'
+};
+
+/* HERE functional class (1–5) → road type; without one, by free-flow speed. */
+export const HERE_ROAD: Record<number, string> = { 1: 'Motorway', 2: 'Major road', 3: 'Secondary road', 4: 'Major local road', 5: 'Local road' };
+export const hereRoadBySpeed = (kmh: number) =>
+  kmh >= 70 ? 'Motorway' : kmh >= 50 ? 'Major road' : kmh >= 40 ? 'Secondary road' : kmh >= 30 ? 'Connecting road' : 'Local road';
+
+/* Google Routes API speed class on a stretch of route → speed ratio. */
+export const GOOGLE_RATIO: Record<string, number> = { NORMAL: 0.85, SLOW: 0.5, TRAFFIC_JAM: 0.2 };
+/* Probe routes run between neighbouring points of a lattice this far apart (km). */
+export const GOOGLE_PROBE_KM = 8;

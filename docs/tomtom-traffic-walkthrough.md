@@ -2,6 +2,8 @@
 
 Live TomTom traffic over Bengaluru, turned into an emission map on a 40 × 40 km grid (200 m cells by default). Pick a pollutant and vehicle type, use the whole grid or draw an area, and see the emission **by vehicle type**, **by road type** and **by cell**. All figures are **g/hr**: one hour at the moment TomTom was fetched.
 
+TomTom is the default congestion source. HERE, Mapbox, Google or an aggregate of them can be chosen instead: see [congestion-data-sources.md](congestion-data-sources.md).
+
 ```
 TomTom flow tiles ─► speed ratio r on every road segment ─► vehicles by type (vehicle-km)
                                                                     │  × emission factor (dashboard)
