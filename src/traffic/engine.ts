@@ -6,14 +6,18 @@
                    q = C · φ(r),  φ = 4r(1 − r) for r ≤ ½,  f + (1 − f)·4r(1 − r) above
                  (Greenshields, C = lanes × PCU per lane), turned into vehicles
                  of each type with the vehicle mix for that kind of road.
-   2  Total      E_c = N_c × VKT_c × EF_c,   E = Σ_c E_c    over the chosen area
-                 N_c vehicles of type c on the road, VKT_c km each travels in
-                 the hour, EF_c the constant emission factor for the type.
-   3  Split      E_g = s_g × E,   e_g = E_g / L_g
-                 g = national highways / state and district highways / other
-                 roads, from each road's route number in OpenStreetMap; L_g the
-                 road length of that type in the area.
-   4  Grid       E_cell = Σ_g ℓ_g,cell × e_g
+   2  Grid       E_cell = Σ_c VK_c,cell × EF_c
+                 bottom-up: VK_c,cell the vehicle-km per hour of type c on the
+                 road segments inside the cell, EF_c the constant emission
+                 factor for the type. A cell carries its own traffic only.
+   3  Total      E = Σ_cell E_cell = Σ_c N_c × VKT_c × EF_c   over the chosen area
+                 N_c = VK_c / v vehicles of type c on the road, VKT_c = v the
+                 km each travels in the hour.
+   4  Road type  E_g = Σ over the segments of type g of VK × EF — an output.
+                 Each TomTom segment takes the type of the OpenStreetMap way it
+                 runs along: national highways / state and district highways /
+                 other roads, from the way's route number; unmapped when no way
+                 is near. e_g = E_g / L_g, L_g the OSM road length of the type.
    Source        r comes from the network source's segments (TomTom when it
                  has a key). Another source, or the aggregate of all, scales r
                  on each 500 m block: r' = r × R_source / R_network, where R is
@@ -25,7 +29,8 @@ import { buildLut, makeScale } from '../gis/colorScale';
 import type { MvtLayer } from './mvt';
 import { tileLat, tileLng } from './tomtom';
 import {
-  CONGESTED_RATIO, FLOW_FLOOR, MATCH_M, MATCH_MIN_KM, MAX_CELLS_PER_SIDE, PCU, RATIO_MIN, ROAD_GROUPS, ROAD_TYPES, UNKNOWN_ROAD_TYPE, designation, refTokens
+  CONGESTED_RATIO, FLOW_FLOOR, MATCH_M, MATCH_MIN_KM, MAX_CELLS_PER_SIDE, OSM_MATCH_COS, OSM_MATCH_M, PCU, RATIO_MIN, ROAD_GROUPS, ROAD_TYPES,
+  SPLIT_GROUPS, UNKNOWN_ROAD_TYPE, designation, refTokens
 } from './params';
 import { NETWORK_ORDER, SOURCE_IDS, type SourceChoice, type SourceId } from './sources';
 
@@ -41,8 +46,7 @@ export interface TrafficParams {
   vehicle: Vehicle;
   ef: Record<ClassKey, number>;          /* g/km, constant per vehicle type */
   classScale: Record<ClassKey, number>;  /* count multiplier per type, from the levers */
-  shares: number[];                      /* share of the total per road type, ROAD_GROUPS order */
-  area: Area | null;                     /* null: the whole grid */
+  area: Area | null;                    /* null: the whole grid */
   metric: Metric;
   source: SourceChoice;                  /* congestion source, or the aggregate */
   network: SourceId | null;              /* source carrying the road network */
@@ -57,6 +61,7 @@ export interface TileSegs { xy: number[]; type: number[]; level: number[]; dirs:
 interface SegStore { n: number; xy: Float64Array; type: Uint8Array; level: Float32Array; dirs: Uint8Array; closed: Uint8Array }
 
 const G = ROAD_GROUPS.length;
+const GS = SPLIT_GROUPS.length;   /* G road types + unmapped (index G) */
 const NC = CLASS_KEYS.length;
 const TYPE_INDEX = new Map<string, number>(ROAD_TYPES.map((t, i) => [t.name, i]));
 const MIX = ROAD_SPLIT.map(row => CLASS_KEYS.map(c => row[c]));
@@ -114,19 +119,25 @@ function pack(list: TileSegs[]): SegStore {
   return st;
 }
 
-/* OpenStreetMap roads with their designation, in local metres. */
+/* OpenStreetMap roads with their designation, in local metres. vway gives
+   the way of each vertex; idx lists, per BUCKET_M square, the segments
+   (by first vertex) passing through it. */
 interface Osm {
-  wayStart: Uint32Array; wayCount: Uint32Array; vx: Float64Array; vy: Float64Array;
+  wayStart: Uint32Array; wayCount: Uint32Array; vx: Float64Array; vy: Float64Array; vway: Int32Array;
   group: Uint8Array; name: string[]; ref: string[]; tokens: string[][]; flat: number[][];
+  idx: Map<number, number[]>;
 }
+
+const BUCKET_M = 100;
+const bucketKey = (bx: number, by: number) => (bx + 4096) * 8192 + by + 4096;
 
 function buildOsm(file: RoadsFile): Osm {
   const ways = file.ways;
   let nv = 0;
   for (const w of ways) nv += w[1].length / 2;
   const o: Osm = {
-    wayStart: new Uint32Array(ways.length), wayCount: new Uint32Array(ways.length), vx: new Float64Array(nv), vy: new Float64Array(nv),
-    group: new Uint8Array(ways.length), name: [], ref: [], tokens: [], flat: []
+    wayStart: new Uint32Array(ways.length), wayCount: new Uint32Array(ways.length), vx: new Float64Array(nv), vy: new Float64Array(nv), vway: new Int32Array(nv),
+    group: new Uint8Array(ways.length), name: [], ref: [], tokens: [], flat: [], idx: new Map()
   };
   let k = 0;
   ways.forEach((w, wi) => {
@@ -135,10 +146,49 @@ function buildOsm(file: RoadsFile): Osm {
     o.name.push(w[3] && w[2] === w[3] ? '' : w[2]); o.ref.push(w[3] || ''); o.tokens.push(refTokens(w[3])); o.flat.push(w[1]);
     for (let i = 0; i < w[1].length; i += 2) {
       const [x, y] = toXY(w[1][i] / 1e5, w[1][i + 1] / 1e5);
-      o.vx[k] = x; o.vy[k] = y; k++;
+      o.vx[k] = x; o.vy[k] = y; o.vway[k] = wi; k++;
     }
   });
+  /* Sampled every half bucket: a point within OSM_MATCH_M (< BUCKET_M / 2)
+     of a segment always has one of its samples in the 3 × 3 buckets around it. */
+  for (let wi = 0; wi < ways.length; wi++) {
+    const a = o.wayStart[wi], cnt = o.wayCount[wi];
+    for (let v = a; v < a + cnt - 1; v++) {
+      const x0 = o.vx[v], y0 = o.vy[v], dx = o.vx[v + 1] - x0, dy = o.vy[v + 1] - y0;
+      const steps = Math.max(1, Math.ceil(Math.hypot(dx, dy) / (BUCKET_M / 2)));
+      for (let s = 0; s <= steps; s++) {
+        const key = bucketKey(Math.floor((x0 + dx * s / steps) / BUCKET_M), Math.floor((y0 + dy * s / steps) / BUCKET_M));
+        const list = o.idx.get(key);
+        if (!list) o.idx.set(key, [v]); else if (list[list.length - 1] !== v) list.push(v);
+      }
+    }
+  }
   return o;
+}
+
+/* The OSM way a TomTom segment runs along: the nearest way within
+   OSM_MATCH_M of its midpoint (else of its quarter points) whose direction is
+   within ~45° of the segment's. −1 when there is none. */
+function matchWay(o: Osm, x0: number, y0: number, x1: number, y1: number) {
+  const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+  if (L === 0) return -1;
+  for (const t of [0.5, 0.25, 0.75]) {
+    const px = x0 + t * dx, py = y0 + t * dy, bx = Math.floor(px / BUCKET_M), by = Math.floor(py / BUCKET_M);
+    let best = -1, bd = OSM_MATCH_M;
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) {
+      const list = o.idx.get(bucketKey(bx + i, by + j));
+      if (!list) continue;
+      for (const v of list) {
+        const ax = o.vx[v], ay = o.vy[v], ex = o.vx[v + 1] - ax, ey = o.vy[v + 1] - ay, l2 = ex * ex + ey * ey;
+        if (l2 === 0 || Math.abs(ex * dx + ey * dy) < OSM_MATCH_COS * Math.sqrt(l2) * L) continue;
+        const u = Math.max(0, Math.min(1, ((px - ax) * ex + (py - ay) * ey) / l2));
+        const d = Math.hypot(ax + u * ex - px, ay + u * ey - py);
+        if (d < bd) { bd = d; best = v; }
+      }
+    }
+    if (best >= 0) return o.vway[best];
+  }
+  return -1;
 }
 
 /* Walk a segment in steps of at most h metres; each step's midpoint that
@@ -170,15 +220,19 @@ type Field = 'W' | 'RW' | 'RINV' | 'CONG' | 'CL' | 'SPW' | 'VW' | 'WA';
 const FIELDS: Field[] = ['W', 'RW', 'RINV', 'CONG', 'CL', 'SPW', 'VW', 'WA'];
 
 /* Per cell:
-     VK[c]   TomTom-estimated vehicle-km per hour of vehicle type c
+     VKG[g·NC + c]  TomTom-estimated vehicle-km per hour of vehicle type c on
+                    segments matched to road type g (g = G: unmapped)
      W, RW, RINV, CONG   open direction-km, Σ r·w, Σ w/r, congested direction-km
      CL      closed direction-km          SPW  Σ v_ff,assumed · r · w
      VW, WA  Σ v · w and Σ w from the absolute-speed tiles
      LEN[g]  OpenStreetMap road length of road type g, km
-   and, per OSM way, the cells it crosses with the length in each. */
+   per OSM way, the cells it crosses with the length in each; and wv, the
+   vehicle-km matched to each OSM way in each cell (NC values per entry). */
+interface WayVk { way: Int32Array; cell: Int32Array; vk: Float32Array }
 interface Acc extends GridGeom {
   f: Record<Field, Float32Array>;
-  vk: Float32Array[];
+  vkg: Float32Array[];
+  wv: WayVk;
   len: Float32Array[];
   sampStart: Uint32Array; sampCell: Int32Array; sampLen: Float32Array;
   roadCells: number;
@@ -195,11 +249,11 @@ export interface SourceStat {
 
 export interface GroupResult {
   key: string;
-  lenKm: number;            /* L_g in the area */
-  setShare: number;         /* the share asked for */
-  share: number;            /* the share used — a type with no road in the area passes its share on */
+  lenKm: number;            /* L_g in the area (0 for unmapped) */
+  vk: number;               /* vehicle-km per hour on it, selected types */
+  share: number;            /* E_g / E — the split that comes out of the traffic */
   emission: number;         /* E_g, g/hr */
-  perKm: number;            /* e_g, g/hr per km */
+  perKm: number;            /* e_g = E_g / L_g, g/hr per km (0 without length) */
   roads: { name: string; lenKm: number }[];  /* the longest roads of this type in the area */
   roadCount: number;
 }
@@ -222,7 +276,6 @@ export interface TrafficResult {
   groups: GroupResult[];
   classes: ClassResult[];
   total: number;            /* E over the selected vehicle types, g/hr */
-  moved: number;            /* share asked of road types absent from the area, passed to the others */
   traffic: TrafficSummary;
   roadCells: number;
   network: SourceId | null;
@@ -242,10 +295,11 @@ export class TrafficEngine {
   private blkKey = '';
   private acc: Acc | null = null;
   private accKey = '';
+  private match: Int32Array | null = null;   /* OSM way of each network segment, −1 unmapped */
+  private matchKey = '';
   private stats: { sources: SourceStat[]; network: SourceId | null; missing: boolean } = { sources: [], network: null, missing: false };
   private last: TrafficParams | null = null;
   private area: Area = [0, 0, 0, 0];
-  private rates: number[][] = [];        /* [road type][vehicle type] g/hr per km */
   private lut = buildLut();
 
   setRoads(file: RoadsFile) { this.osm = buildOsm(file); this.osmSnap++; }
@@ -345,12 +399,22 @@ export class TrafficEngine {
     return { adj, sources };
   }
 
-  /* Traffic per cell from the network source, its ratio scaled by adj. */
-  private rasteriseTraffic(g: GridGeom, net: { rel: SegStore; abs: SegStore } | null, adj: Float32Array | null, bg: GridGeom): Pick<Acc, 'f' | 'vk'> {
+  /* OSM way of every segment of a source, −1 where none runs alongside. */
+  private matchSegments(st: SegStore) {
+    const m = new Int32Array(st.n).fill(-1), o = this.osm;
+    if (o) for (let s = 0; s < st.n; s++) if (!st.closed[s]) m[s] = matchWay(o, st.xy[s * 4], st.xy[s * 4 + 1], st.xy[s * 4 + 2], st.xy[s * 4 + 3]);
+    return m;
+  }
+
+  /* Traffic per cell from the network source, its ratio scaled by adj, each
+     segment's vehicle-km filed under the road type of its matched OSM way. */
+  private rasteriseTraffic(g: GridGeom, net: { rel: SegStore; abs: SegStore } | null, adj: Float32Array | null, bg: GridGeom, match: Int32Array | null): Pick<Acc, 'f' | 'vkg' | 'wv'> {
     const N = g.n * g.n, h = Math.min(g.cell / 3, 30);
     const f = {} as Record<Field, Float32Array>;
     FIELDS.forEach(k => { f[k] = new Float32Array(N); });
-    const vk = CLASS_KEYS.map(() => new Float32Array(N));
+    const vkg = SPLIT_GROUPS.flatMap(() => CLASS_KEYS.map(() => new Float32Array(N)));
+    const wWay: number[] = [], wCell: number[] = [], wVk: number[] = [];
+    const o = this.osm;
     const factor = (x: number, y: number) => {
       if (!adj) return 1;
       const bc = Math.floor((x - bg.xmin) / bg.cell), br = Math.floor((bg.ymax - y) / bg.cell);
@@ -367,7 +431,15 @@ export class TrafficEngine {
         const phi4 = 4 * r * (1 - r), phi = r > CONGESTED_RATIO ? FLOW_FLOOR + (1 - FLOW_FLOOR) * phi4 : phi4;
         const veh = rt.lanes * rt.capLane * phi / PCU_BAR[rt.mix] * w;   /* vehicle-km per hour */
         const mix = MIX[rt.mix];
-        for (let c = 0; c < NC; c++) vk[c][i] += veh * mix[c];
+        const way = match ? match[s] : -1, row = (way >= 0 && o ? o.group[way] : G) * NC;
+        for (let c = 0; c < NC; c++) vkg[row + c][i] += veh * mix[c];
+        if (way >= 0) {
+          /* steps of one segment come in order, so a way's run through a cell is one entry */
+          const k = wWay.length - 1;
+          if (k < 0 || wWay[k] !== way || wCell[k] !== i) { wWay.push(way); wCell.push(i); for (let c = 0; c < NC; c++) wVk.push(0); }
+          const base = (wWay.length - 1) * NC;
+          for (let c = 0; c < NC; c++) wVk[base + c] += veh * mix[c];
+        }
         f.W[i] += w; f.RW[i] += r * w; f.RINV[i] += w / r; f.SPW[i] += rt.freeFlow * r * w;
         if (r <= CONGESTED_RATIO) f.CONG[i] += w;
       });
@@ -378,7 +450,7 @@ export class TrafficEngine {
         f.VW[i] += ab.level[s] * factor(x, y) * w; f.WA[i] += w;
       });
     }
-    return { f, vk };
+    return { f, vkg, wv: { way: Int32Array.from(wWay), cell: Int32Array.from(wCell), vk: Float32Array.from(wVk) } };
   }
 
   private geometry(p: TrafficParams): Acc {
@@ -389,11 +461,13 @@ export class TrafficEngine {
     const net = this.networkOf(p);
     const missing = p.source !== 'aggregated' && !this.src.has(p.source);
     const choice: SourceChoice | null = missing ? net : p.source;
-    const key = this.blkKey + '|' + net + '|' + choice + (choice === 'aggregated' ? '|' + JSON.stringify(p.weights) : '');
+    const mk = this.osmSnap + '|' + this.srcSnap + '|' + net;
+    if (this.matchKey !== mk) { this.match = net ? this.matchSegments(this.src.get(net)!.rel) : null; this.matchKey = mk; }
+    const key = this.osmSnap + '|' + this.blkKey + '|' + net + '|' + choice + (choice === 'aggregated' ? '|' + JSON.stringify(p.weights) : '');
     if (!this.acc || key !== this.accKey) {
       const { adj, sources } = net && choice ? this.adjust({ ...p, source: choice }, net, this.blk) : { adj: null, sources: [] as SourceStat[] };
       this.stats = { sources, network: net, missing };
-      this.acc = { ...g, ...this.rasteriseTraffic(g, net ? this.src.get(net)! : null, adj, this.blk), ...this.roadAcc };
+      this.acc = { ...g, ...this.rasteriseTraffic(g, net ? this.src.get(net)! : null, adj, this.blk, this.match), ...this.roadAcc };
       this.accKey = key;
     }
     /* A missing source falls back to the network's grid, which may be cached. */
@@ -428,26 +502,35 @@ export class TrafficEngine {
     const [r0, c0, r1, c1] = this.area;
     const on = CLASS_KEYS.map(c => p.vehicle === 'all' || p.vehicle === c);
     const scale = CLASS_KEYS.map(c => p.classScale[c]);
+    const ef = CLASS_KEYS.map(c => p.ef[c]);
 
     const fields: TrafficResult['fields'] = {
       emission: new Float32Array(N), roadtype: new Float32Array(N).fill(-1), vehicles: new Float32Array(N),
       congestion: new Float32Array(N).fill(-1), length: new Float32Array(N), speed: new Float32Array(N).fill(-1)
     };
 
-    /* Pass 1 — traffic and road length over the area. */
+    /* Each cell from its own traffic: E_cell = Σ_c VK_c,cell · EF_c. The area
+       sums of the same numbers give the vehicle-type and road-type tables, so
+       every table adds back to the cells. */
     const vkC = CLASS_KEYS.map(() => 0), nC = CLASS_KEYS.map(() => 0), L = ROAD_GROUPS.map(() => 0);
+    const gVk = SPLIT_GROUPS.map(() => 0), gE = SPLIT_GROUPS.map(() => 0);
     const T = { W: 0, RW: 0, RINV: 0, CONG: 0, CL: 0, VW: 0, WA: 0 };
+    let peak = 0, vpeak = 0;
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
       const i = r * n + c;
       const v = TrafficEngine.speedAt(a, i), vs = Math.max(v, 3);
-      let nSel = 0;
-      for (let ci = 0; ci < NC; ci++) {
-        const x = a.vk[ci][i] * scale[ci];
+      let nSel = 0, e = 0;
+      for (let gi = 0; gi < GS; gi++) for (let ci = 0; ci < NC; ci++) {
+        const x = a.vkg[gi * NC + ci][i] * scale[ci];
         if (!x) continue;
         vkC[ci] += x; nC[ci] += x / vs;
-        if (on[ci]) nSel += x / vs;
+        if (!on[ci]) continue;
+        const ex = x * ef[ci];
+        nSel += x / vs; e += ex; gVk[gi] += x; gE[gi] += ex;
       }
-      fields.vehicles[i] = nSel;
+      fields.vehicles[i] = nSel; fields.emission[i] = e;
+      if (e > peak) peak = e;
+      if (nSel > vpeak) vpeak = nSel;
       if (a.f.W[i] > 0) fields.congestion[i] = 1 - a.f.RW[i] / a.f.W[i];
       if (v >= 0) fields.speed[i] = v;
       let lc = 0, best = -1, bestLen = 0;
@@ -461,31 +544,8 @@ export class TrafficEngine {
     }
 
     /* Total: E_c = N_c · VKT_c · EF_c (N_c · VKT_c is the vehicle-km). */
-    const classes: ClassResult[] = CLASS_KEYS.map((c, ci) => ({ n: nC[ci], vk: vkC[ci], ef: p.ef[c], emission: vkC[ci] * p.ef[c] }));
+    const classes: ClassResult[] = CLASS_KEYS.map((c, ci) => ({ n: nC[ci], vk: vkC[ci], ef: ef[ci], emission: vkC[ci] * ef[ci] }));
     const total = classes.reduce((s, x, ci) => s + (on[ci] ? x.emission : 0), 0);
-
-    /* Split by road type, per km of that type. A type with no road in the
-       area passes its share to the types present, in proportion, so the
-       whole total is placed. */
-    const raw = ROAD_GROUPS.map((_, gi) => Math.max(0, p.shares[gi] || 0));
-    const rawSum = raw.reduce((s, x) => s + x, 0) || 1;
-    const setShares = raw.map(x => x / rawSum);
-    const placed = setShares.reduce((s, x, gi) => s + (L[gi] > 0 ? x : 0), 0);
-    const shares = setShares.map((x, gi) => (L[gi] > 0 && placed > 0 ? x / placed : 0));
-    const moved = placed > 0 ? 1 - placed : 0;
-    this.rates = ROAD_GROUPS.map((_, gi) => classes.map(x => L[gi] > 0 ? shares[gi] * x.emission / L[gi] : 0));
-    const rate = this.rates.map(row => row.reduce((s, x, ci) => s + (on[ci] ? x : 0), 0));
-
-    /* Pass 2 — grid: E_cell = Σ_g ℓ_g,cell · e_g. */
-    let peak = 0, vpeak = 0;
-    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
-      const i = r * n + c;
-      let e = 0;
-      for (let gi = 0; gi < G; gi++) e += a.len[gi][i] * rate[gi];
-      fields.emission[i] = e;
-      if (e > peak) peak = e;
-      if (fields.vehicles[i] > vpeak) vpeak = fields.vehicles[i];
-    }
 
     /* The longest roads of each type in the area, by route number or name. */
     const o = this.osm;
@@ -499,11 +559,14 @@ export class TrafficEngine {
         keys.forEach(k => { if (k) byName[gi].set(k, (byName[gi].get(k) || 0) + l); });
       }
     }
-    const groups: GroupResult[] = ROAD_GROUPS.map((gr, gi) => ({
-      key: gr.key, lenKm: L[gi], setShare: setShares[gi], share: shares[gi], emission: rate[gi] * L[gi], perKm: rate[gi],
-      roads: [...byName[gi].entries()].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([name, lenKm]) => ({ name, lenKm })),
-      roadCount: byName[gi].size
-    }));
+    const groups: GroupResult[] = SPLIT_GROUPS.map((gr, gi) => {
+      const lenKm = gi < G ? L[gi] : 0, names = gi < G ? byName[gi] : new Map<string, number>();
+      return {
+        key: gr.key, lenKm, vk: gVk[gi], share: total > 0 ? gE[gi] / total : 0, emission: gE[gi], perKm: lenKm > 0 ? gE[gi] / lenKm : 0,
+        roads: [...names.entries()].sort((x, y) => y[1] - x[1]).slice(0, 6).map(([name, lenKm]) => ({ name, lenKm })),
+        roadCount: names.size
+      };
+    });
 
     /* colour the chosen metric, inside the area only */
     const rgba = new Uint8ClampedArray(N * 4);
@@ -535,7 +598,7 @@ export class TrafficEngine {
       type: 'result', reqId, geom: { n, cell: a.cell, xmin: a.xmin, ymax: a.ymax },
       bounds: gridBounds(a), px: n, rgba, values: vals, fields, legend,
       area: this.area, areaKm2: (r1 - r0 + 1) * (c1 - c0 + 1) * (a.cell / 1000) ** 2,
-      groups, classes, total, moved,
+      groups, classes, total,
       traffic: {
         meanSpeed, freeFlow: meanRatio > 0 ? meanSpeed / meanRatio : 0,
         congestionLevel: T.W ? T.RINV / T.W - 1 : 0, congestedShare: T.W ? T.CONG / T.W : 0, closedKm: T.CL, dirKm: T.W + T.CL
@@ -544,19 +607,24 @@ export class TrafficEngine {
     };
   }
 
-  /* One cell: road length by type × emission per km, and the traffic in it. */
+  /* One cell: its vehicle-km by road type and vehicle type × emission factor,
+     and the traffic in it. */
   inspect(row: number, col: number) {
     const a = this.acc, p = this.last;
     if (!a || !p || row < 0 || col < 0 || row >= a.n || col >= a.n) return null;
     const i = row * a.n + col;
     const v = TrafficEngine.speedAt(a, i), vs = Math.max(v, 3);
     const [lat, lng] = toLatLng(a.xmin + (col + 0.5) * a.cell, a.ymax - (row + 0.5) * a.cell);
+    const groups = SPLIT_GROUPS.map((_, gi) => {
+      const vk = CLASS_KEYS.map((c, ci) => a.vkg[gi * NC + ci][i] * p.classScale[c]);
+      return { lenKm: gi < G ? a.len[gi][i] : 0, vk, e: vk.map((x, ci) => x * p.ef[CLASS_KEYS[ci]]) };   /* per vehicle type */
+    });
+    const vk = CLASS_KEYS.map((_, ci) => groups.reduce((s, g) => s + g.vk[ci], 0));
     return {
       row, col, lat, lng, inArea: this.inArea(i),
-      lenKm: ROAD_GROUPS.map((_, gi) => a.len[gi][i]),
-      perKm: this.rates,                 /* [road type][vehicle type] */
-      vehicles: CLASS_KEYS.map((c, ci) => a.vk[ci][i] * p.classScale[c] / vs),
-      vk: CLASS_KEYS.map((c, ci) => a.vk[ci][i] * p.classScale[c]),
+      groups,                            /* SPLIT_GROUPS order */
+      vehicles: vk.map(x => x / vs),
+      vk,
       speed: v >= 0 ? v : null, measured: a.f.WA[i] > 0,
       congestion: a.f.W[i] > 0 ? 1 - a.f.RW[i] / a.f.W[i] : null
     };
@@ -564,10 +632,10 @@ export class TrafficEngine {
 
   /* The road nearest a point (≤ 80 m): every OSM way with the same route
      number — or, for other roads, the same name — its length in the area,
-     and the emission that length carries. */
+     and the emission of the traffic matched to it there. */
   road(lat: number, lng: number) {
-    const a = this.acc, o = this.osm;
-    if (!a || !o) return null;
+    const a = this.acc, o = this.osm, p = this.last;
+    if (!a || !o || !p) return null;
     const [px, py] = toXY(lat, lng);
     let best = -1, bd = 80;
     for (let wi = 0; wi < o.group.length; wi++) {
@@ -590,20 +658,27 @@ export class TrafficEngine {
       if (token ? o.tokens[wi].includes(token) : name ? o.group[wi] === 2 && o.name[wi] === name : wi === best) members.push(wi);
     }
     let lenKm = 0;
-    const byClass = CLASS_KEYS.map(() => 0);
+    const byClass = CLASS_KEYS.map(() => 0), vkByClass = CLASS_KEYS.map(() => 0);
+    const isMember = new Set(members), { wv } = a;
+    for (let k = 0; k < wv.way.length; k++) {
+      if (!isMember.has(wv.way[k]) || !this.inArea(wv.cell[k])) continue;
+      CLASS_KEYS.forEach((c, ci) => {
+        const x = wv.vk[k * NC + ci] * p.classScale[c];
+        vkByClass[ci] += x; byClass[ci] += x * p.ef[c];
+      });
+    }
     const lines: [number, number][][] = [];
     members.forEach(wi => {
       const l = this.wayLen(a, wi);
       if (!l) return;
       lenKm += l;
-      this.rates[o.group[wi]]?.forEach((r, ci) => { byClass[ci] += l * r; });
       const f = o.flat[wi], line: [number, number][] = [];
       for (let k = 0; k < f.length; k += 2) line.push([f[k] / 1e5, f[k + 1] / 1e5]);
       lines.push(line);
     });
     return {
       label: token || name || 'Unnamed road', name: token ? name : '', ref: o.ref[best], group: gi,
-      lenKm, ways: lines.length, distM: bd, byClass, lines
+      lenKm, ways: lines.length, distM: bd, byClass, vkByClass, lines
     };
   }
 }

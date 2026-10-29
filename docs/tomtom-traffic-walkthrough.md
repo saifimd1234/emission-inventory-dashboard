@@ -5,10 +5,14 @@ Live TomTom traffic over Bengaluru, turned into an emission map on a 40 × 40 km
 TomTom is the default congestion source. HERE, Mapbox, Google or an aggregate of them can be chosen instead: see [congestion-data-sources.md](congestion-data-sources.md).
 
 ```
-TomTom flow tiles ─► speed ratio r on every road segment ─► vehicles by type (vehicle-km)
+TomTom flow tiles ─► speed ratio r on every road segment ─► vehicle-km by type, per segment
                                                                     │  × emission factor (dashboard)
-OpenStreetMap roads ─► road type (NH / SH / other) + length         ▼
-                                       Total E ─► split by road type ─► emission per km ─► each cell
+                                                                    ▼
+                                         each cell: Σ its own segments' vehicle-km × EF
+                                                                    │  add up the cells
+                                                                    ▼
+OpenStreetMap roads ─► road type (NH / SH / other) ─► segment matched to the road it runs along
+                                         ─► area total, by vehicle type and by road type (output)
 ```
 
 ## 1. Data used
@@ -39,37 +43,39 @@ vehicle-km/hr = vehicles/hr × segment length × directions
 
 The vehicle-km are split into 2W, car, 3W, LCV, bus and HCV using the vehicle mix for that kind of road (motorway → local road) and IRC:106 PCU factors. Closed roads are excluded.
 
-**Step 2 — Total emission**, for each vehicle type over the chosen area:
+**Step 2 — Emission in each cell (bottom-up).**
 
 ```
-E_type = N × VKT × EF          E = Σ E_type
+E_cell = Σ over vehicle types ( vehicle-km of that type on the segments inside the cell × EF of that type )
 ```
 
-`N` = vehicles on the road (vehicle-km ÷ local TomTom speed), `VKT` = km each travels in the hour (so `N × VKT` = vehicle-km), `EF` = g/km for that type, the dashboard's fleet-weighted factor for the chosen pollutant. EF is constant per type; it does not vary with speed.
+`EF` = g/km for that type, the dashboard's fleet-weighted factor for the chosen pollutant. EF is constant per type; it does not vary with speed. A cell carries only its own traffic: a congested NH cell is hot, an empty side street is not.
 
-**Step 3 — Split by road type.** Each OSM road is Primary (national highways NH/NE), Secondary (SH/MDR/ODR) or Tertiary (every other mapped road). Default shares are 60 / 20 / 20 and can be changed with the sliders.
-
-```
-E_road type = share × E          emission per km = E_road type ÷ road length of that type in the area
-```
-
-**Step 4 — Grid.**
+**Step 3 — Total over the area.** The cells of the area added up. Per vehicle type:
 
 ```
-E_cell = Σ over road types ( length of that type in the cell × emission per km of that type )
+E_type = N × VKT × EF          E = Σ E_type = Σ E_cell
 ```
 
-The cells add back to the total. Example: total 1,000 g/hr over 100 km NH, 400 km SH and 3,000 km other gives 6, 0.5 and 0.067 g/hr per km. A cell with 0.3 km NH and 0.5 km other gets 0.3 × 6 + 0.5 × 0.067 = 1.83 g/hr.
+`N` = vehicles on the road (vehicle-km ÷ local TomTom speed), `VKT` = km each travels in the hour (so `N × VKT` = vehicle-km). A vehicle that crosses many cells in the hour is not counted many times: each cell holds only the vehicle-km driven inside it, and `N` is the number on the road at one instant.
+
+**Step 4 — Split by road type (an output).** Each TomTom segment takes the road type of the OpenStreetMap road it runs along: the nearest mapped road within 40 m, running within about 45° of the segment (so a cross street at a junction is not picked). Primary = national highways (NH/NE), Secondary = SH/MDR/ODR, Tertiary = every other mapped road, Unmapped = no mapped road alongside (the OSM file has only motorway to tertiary).
+
+```
+E_road type = Σ over its segments ( vehicle-km × EF )          emission per km = E_road type ÷ road length of that type in the area
+```
+
+The shares are whatever the traffic gives; nothing is set. On the live run of 19 Oct 2026, 13:32 (40 km grid, zoom 12, PM2.5) they came out 27 / 10 / 63 % for NH / SH / other, with 0.5 % of vehicle-km unmapped, against the 60 / 20 / 20 the page used to assume.
 
 **Worked example (Step 1 → 2).** 1 km of *Major road* (2 lanes per direction, both directions), traffic at 60% of free-flow speed, PM2.5, no levers:
-φ = 0.2 + 0.8 × 4(0.6)(0.4) = 0.968 → 2 × 1,800 × 0.968 = 3,485 PCU/hr → ÷ 0.868 average PCU = 4,015 vehicles/hr per direction → × 2 directions = **8,029 vehicle-km/hr** (2W 4,015 · car 2,489 · 3W 562 · LCV 401 · bus 401 · HCV 161) → × EF → **489 g/hr** added to the area total.
+φ = 0.2 + 0.8 × 4(0.6)(0.4) = 0.968 → 2 × 1,800 × 0.968 = 3,485 PCU/hr → ÷ 0.868 average PCU = 4,015 vehicles/hr per direction → × 2 directions = **8,029 vehicle-km/hr** (2W 4,015 · car 2,489 · 3W 562 · LCV 401 · bus 401 · HCV 161) → × EF → **489 g/hr**. A 200 m cell holding 200 m of that road gets 1,606 vehicle-km and **97.8 g/hr**; at 30 km/h that is 1,606 ÷ 30 = **54 vehicles** in the cell at that moment.
 
 ## 3. What happens on a click
 
 | Click | What the page does |
 |---|---|
-| **A road** | Finds the nearest mapped road within 80 m, then gathers every section with the same route number (e.g. all of NH 44), or the same name for other roads. Emission on it = its length in the area × the emission per km of its road type, shown by vehicle type and as a share of the area total. It also asks TomTom for the live speed, free-flow speed, delay and confidence at that point. |
-| **A cell** | Shows the table behind the map colour: road length of each type × emission per km = cell emission. Also the vehicles in the cell per type (vehicle-km ÷ speed), TomTom speed (from the absolute tile, or ratio × assumed free flow where none) and congestion. |
+| **A road** | Finds the nearest mapped road within 80 m, then gathers every section with the same route number (e.g. all of NH 44), or the same name for other roads. Emission on it = the vehicle-km of the TomTom segments matched to it inside the area × EF, shown by vehicle type and as a share of the area total. It also asks TomTom for the live speed, free-flow speed, delay and confidence at that point. |
+| **A cell** | Shows the table behind the map colour: vehicle-km on each road type in the cell × EF = cell emission. Also the vehicles in the cell per type (vehicle-km ÷ speed), TomTom speed (from the absolute tile, or ratio × assumed free flow where none) and congestion. |
 | **Hover** | Cell value, road length, vehicles and congestion. |
 
 ## 4. What changes when you change a control
@@ -78,14 +84,13 @@ Everything recomputes instantly from the stored TomTom snapshot, with no new Tom
 
 | Control | Effect |
 |---|---|
-| **Cell size** (50 m – 1 km) | **Total emission, emission per km and TomTom downloads do not change**; only how the total is cut up. Smaller cells: more cells, each holding less road, so lower g/hr per cell, sharper detail, more empty cells. Larger cells: fewer, coarser cells with higher values each. The vehicle count moves slightly (see table below) because vehicles = vehicle-km ÷ the average speed in each cell. A drawn area snaps to whole cells. Capped at 600 cells a side, so at 50 m the grid is trimmed from 40 km to 30 km. |
+| **Cell size** (50 m – 1 km) | **Total emission, emission per km and TomTom downloads do not change**; only how the same vehicle-km are bucketed. Smaller cells: more cells, each holding less traffic, so lower g/hr per cell, sharper detail, more empty cells. Larger cells: fewer, coarser cells with higher values each. The vehicle count moves slightly (see table below) because vehicles = vehicle-km ÷ the average speed in each cell. A drawn area snaps to whole cells. Capped at 600 cells a side, so at 50 m the grid is trimmed from 40 km to 30 km. |
 | **Grid extent** (10 – 60 km) | More or less road and traffic inside, so the total and the road lengths change (and with them emission per km). A different footprint may fetch extra TomTom tiles. |
 | **Traffic detail** — Main roads (zoom 12) / All roads (zoom 13) | Zoom does not change how precisely roads are placed: a tile covers about 9.5 km, but its geometry is stored on a 4,096-unit grid, about 2 m per unit at zoom 12. Zoom changes **which roads are included**. *All roads* adds local and minor local streets: 162 requests instead of 50, and on the live run PM2.5 rose from 371 to 406 kg/hr (+9%) and vehicles from 254,726 to 320,124 (+26%). The roads both zooms carry have the same length. Local streets rest on placeholder capacities, so this adds coverage, not yet accuracy. |
-| **Area** — whole grid / drawn box | Total, road lengths and emission per km are all recomputed for the box only; cells outside get nothing. If a road type is absent from the box, its share passes to the others in proportion (a note appears). |
+| **Area** — whole grid / drawn box | Totals, the road-type split and emission per km are summed over the cells in the box only. A cell's own value does not depend on the box. The box snaps to whole cells. |
 | **Pollutant** | Swaps the emission factors only. Traffic and road lengths are the same, so the numbers scale, and the mix by vehicle type shifts (NOx weighs buses and HCV more). The map pattern does not change. |
 | **Vehicle type** | Total, per-km rates, cell values and the Vehicles layer use only the selected type. The traffic estimate is unchanged. |
 | **Dashboard levers** (toggle) | Traffic %, car-to-bus shift and freight window scale the vehicle-km of the types they touch. EV and scrap change the emission factors. |
-| **Road-type shares** (60 / 20 / 20) | Total unchanged; only moves emission between road types. More on NH means hotter NH cells and cooler local roads. |
 | **Refresh** | Fetches a new live TomTom snapshot; vehicles, total and map all update. |
 
 Measured on the live page (whole 40 × 40 km grid, PM2.5, all vehicles):
@@ -122,7 +127,7 @@ Requests grow with the grid's area (a 50 km grid is 1.56× the area of 40 km, an
 |---|---|
 | Open the page, or press Refresh | All tiles × 2 styles (Refresh discards the stored tiles) |
 | Grow the grid or change detail | Only tiles not already held: 40 → 50 km at zoom 12 adds 22; zoom 12 → 13 fetches all again |
-| Change cell size, pollutant, vehicle type, levers, shares or drawn area | None |
+| Change cell size, pollutant, vehicle type, levers or drawn area | None |
 | Pan or zoom the map (traffic lines) | One raster tile per 256 px square in view (9 at the opening view), billed under raster tiles |
 | Click the map | 1 flow-segment request |
 
@@ -148,9 +153,9 @@ Map lines and clicks add to this. A bigger grid or *All roads* multiplies the pe
 
 ## 6. Worth stating up front
 
-- **Vehicle counts are modelled, not measured.** Lanes, capacities, vehicle mix, PCU and the 60/20/20 split are placeholders in `src/traffic/params.ts`, to be replaced with the road inventory, classified counts and the agreed split. Dashboard emission factors and fleet mix are also placeholders.
-- **Live traffic drives the total; road type and length place it.** A cell's emission follows its road length by type, not its own congestion, so it does not move with local traffic. The Vehicles and Congestion layers show local traffic.
-- **Emission is drawn on the mapped road network** (OSM motorway to tertiary). In *All roads* mode the total includes traffic on minor streets, but it is placed on that network. A divided highway counts both carriageways.
+- **Vehicle counts are modelled, not measured.** Lanes, capacities, vehicle mix and PCU are placeholders in `src/traffic/params.ts`, to be replaced with the road inventory and classified counts. Dashboard emission factors and fleet mix are also placeholders.
+- **Each cell carries its own traffic.** Emission sits where TomTom's segments are, in proportion to their estimated vehicle-km, so it moves with local traffic. The road-type split is read off that traffic, not assumed.
+- **Road type comes from matching geometry.** A segment with no mapped road within 40 m is *Unmapped* (minor streets in *All roads* mode, or where TomTom and OSM draw a road far apart). At a junction a short segment can match the wrong road.
 - **It is a one-hour snapshot** at the TomTom fetch time, not a daily average.
 
 *Code: `src/traffic/engine.ts` (calculation), `params.ts` (constants), `tomtom.ts` (API), `src/pages/TrafficPage.tsx` (page).*

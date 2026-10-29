@@ -1,8 +1,9 @@
 /* Traffic emission by road type — live TomTom traffic over Bengaluru, on the
-   same grid as the QGIS map. For an area (the whole grid or a drawn box):
-   vehicles of each type × VKT × emission factor gives the total; the total is
+   same grid as the QGIS map. Bottom-up: each cell's emission is the
+   vehicle-km of each type on its own road segments × that type's emission
+   factor; an area (the whole grid or a drawn box) adds its cells up, and the
    split across national highways, state and district highways and other
-   roads, and spread along them per km of road. */
+   roads is read off the same traffic. */
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { SetState } from '../App';
 import Slider from '../components/Slider';
@@ -21,20 +22,20 @@ import {
 } from '../traffic/sources';
 import type { SourceLoad } from '../traffic/trafficWorker';
 import {
-  CONGESTED_RATIO, DEFAULT_SHARES, DETAIL, FLOW_FLOOR, MAX_CELLS_PER_SIDE, MAX_TILES, PCU, ROAD_GROUPS, ROAD_TYPES
+  CONGESTED_RATIO, DETAIL, FLOW_FLOOR, MAX_CELLS_PER_SIDE, MAX_TILES, OSM_MATCH_M, PCU, ROAD_GROUPS, ROAD_TYPES, SPLIT_GROUPS
 } from '../traffic/params';
 
 type SideTab = 'emission' | 'grid';
 type Bounds = [[number, number], [number, number]];
 
 interface Settings {
-  domainKm: number; cellM: number; z: number; metric: Metric; shares: number[]; area: Bounds | null;
+  domainKm: number; cellM: number; z: number; metric: Metric; area: Bounds | null;
   vehicle: Vehicle; applyLevers: boolean; opacity: number; showFlow: boolean; flowOpacity: number; showGrid: boolean; tab: SideTab;
   source: SourceChoice; weights: Record<SourceId, number>;
 }
 
 const DEFAULTS: Settings = {
-  domainKm: 40, cellM: 200, z: 12, metric: 'emission', shares: DEFAULT_SHARES, area: null,
+  domainKm: 40, cellM: 200, z: 12, metric: 'emission', area: null,
   vehicle: 'all', applyLevers: true, opacity: 0.85, showFlow: true, flowOpacity: 0.45, showGrid: true, tab: 'emission',
   source: 'tomtom', weights: { tomtom: 1, here: 1, mapbox: 1, google: 1 }
 };
@@ -129,7 +130,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
       classScale[c] = fl[c].count / classes.find(k => k.key === c)!.count;
     });
     return {
-      domainKm: s.domainKm, cellM: s.cellM, species: state.species, vehicle: s.vehicle, ef, classScale, shares: s.shares, area, metric: s.metric,
+      domainKm: s.domainKm, cellM: s.cellM, species: state.species, vehicle: s.vehicle, ef, classScale, area, metric: s.metric,
       source: s.source, network: net, weights: s.weights
     };
   }, [s, area, state.species, v.scenFleet, baseFleet, net]);
@@ -244,14 +245,6 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
     ctrl.current?.drawBox(b => { setDrawing(false); if (b) set({ area: b }); });
   };
 
-  /* National and state/district shares are set; other roads take the rest. */
-  const setShare = (gi: number, x: number) => {
-    const r2 = (n: number) => Math.round(n * 100) / 100;
-    const p = gi === 0 ? r2(x) : s.shares[0];
-    const sc = r2(Math.min(gi === 1 ? x : s.shares[1], 1 - p));
-    set({ shares: [p, sc, r2(Math.max(0, 1 - p - sc))] });
-  };
-
   /* ── derived display ──────────────────────────────────────────────── */
   const geom = result?.geom;
   const total = result?.total ?? 0;
@@ -269,7 +262,6 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
     for (let i = 0; i < f.length; i++) if (f[i] > best) { best = f[i]; arg = i; }
     return arg < 0 ? null : { value: best, row: Math.floor(arg / n), col: arg % n };
   }, [result]);
-  const sharesAreDefault = s.shares.every((x, i) => Math.abs(x - DEFAULT_SHARES[i]) < 0.005);
   const areaLabel = result
     ? (s.area && area ? `drawn area · ${result.areaKm2 < 10 ? result.areaKm2.toFixed(1) : fmtInt(result.areaKm2)} km²` : `whole grid · ${(result.geom.n * result.geom.cell / 1000).toFixed(0)} × ${(result.geom.n * result.geom.cell / 1000).toFixed(0)} km`)
     : '';
@@ -295,7 +287,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
     : 'Waiting for traffic…';
 
   const legendFoot: Record<Metric, string> = {
-    emission: 'g/hr per cell = road length of each type × its emission per km · log scale, 3 decades',
+    emission: 'g/hr per cell = vehicle-km of each type on the cell’s roads × its emission factor · log scale, 3 decades',
     roadtype: 'the road type with the most length in each cell, from OpenStreetMap route numbers',
     vehicles: `vehicles on the road in each cell now · ${vehicleName.toLowerCase()} · log scale, 3 decades`,
     congestion: `1 − current / free-flow speed · ${s.source === 'aggregated' ? 'aggregate of the sources' : choiceLabel(s.source)}`
@@ -307,7 +299,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
     const [r0, c0, r1, c1] = r.area, n = r.geom.n;
     const vals = r.values.map((x, i) => {
       const row = Math.floor(i / n), col = i % n;
-      return row >= r0 && row <= r1 && col >= c0 && col <= c1 && r.fields.length[i] > 0 && x >= 0 ? x : -9999;
+      return row >= r0 && row <= r1 && col >= c0 && col <= c1 && (r.fields.length[i] > 0 || r.fields.vehicles[i] > 0) && x >= 0 ? x : -9999;
     });
     const tag = `bengaluru_${s.metric}${s.metric === 'emission' ? '_' + state.species + '_' + s.vehicle : ''}${sourceTag}_${r.geom.cell}m`;
     download(tag + '.asc', toAsc(vals, r.geom));
@@ -323,9 +315,9 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
       ...classRows.filter(r => r.active).map(r => [r.key, num(r.n), num(r.vktPer), num(r.vk), num(r.ef), num(r.e)].join(',')),
       ['total', num(selN), '', num(selVk), '', num(total)].join(','),
       '',
-      '# By road type: share of the total, spread per km of road',
-      'road_type,share,emission_g_hr,road_km,emission_g_hr_per_km,longest_roads',
-      ...result.groups.map((g, gi) => [ROAD_GROUPS[gi].name, g.share, num(g.emission), num(g.lenKm), num(g.perKm), '"' + g.roads.map(x => x.name).join('; ') + '"'].join(','))
+      '# By road type: vehicle-km matched to each type x emission factor (an output of the traffic, not a set share)',
+      'road_type,vehicle_km_hr,emission_g_hr,share,road_km,emission_g_hr_per_km,longest_roads',
+      ...result.groups.map((g, gi) => [SPLIT_GROUPS[gi].name, num(g.vk), num(g.emission), num(g.share), num(g.lenKm), g.lenKm ? num(g.perKm) : '', '"' + g.roads.map(x => x.name).join('; ') + '"'].join(','))
     ];
     download(`bengaluru_emission_${state.species}_${s.vehicle}${sourceTag}.csv`, out.join('\n') + '\n', 'text/csv');
   };
@@ -443,31 +435,22 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
               <SourcePanel choice={s.source} result={result} loads={loadInfo?.sources || []} keys={keys} weights={s.weights}
                 setWeight={(id, x) => set({ weights: { ...s.weights, [id]: x } })} />
 
-              <div className="kicker" style={{ marginTop: 4 }}>2 · Split by road type</div>
-              {ROAD_GROUPS.map((g, gi) => {
+              <p className="small pretty" style={{ margin: 0 }}><b>2 · Grid:</b> each cell's emission is the vehicle-km of each type on its own roads × that type's emission factor. The cells add up to the total.</p>
+
+              <div className="kicker" style={{ marginTop: 4 }}>3 · Split by road type (result)</div>
+              {SPLIT_GROUPS.map((g, gi) => {
                 const gs = result?.groups[gi];
-                const note = gs ? `${fmtG(gs.emission)}/hr over ${fmtKm(gs.lenKm)} km → ${fmtG(gs.perKm)}/hr per km` : undefined;
-                const head = <><i className="tt-swatch" style={{ background: g.color }} />{g.label} · {g.name}</>;
-                return gi < 2 ? (
+                if (gi === ROAD_GROUPS.length && !(gs && gs.vk > 0)) return null;
+                const note = gs ? `${fmtG(gs.emission)}/hr from ${fmtInt(gs.vk)} vehicle-km` + (gs.lenKm ? ` · ${fmtKm(gs.lenKm)} km of road → ${fmtG(gs.perKm)}/hr per km` : '') : undefined;
+                return (
                   <div key={g.key} className="gis-row">
-                    <div className="gis-row-head"><span>{head}</span><b>{fmtShare(s.shares[gi])}</b></div>
-                    <Slider label={g.name + ' share'} value={s.shares[gi]} min={0} max={gi === 0 ? 1 : 1 - s.shares[0]} step={0.01} onChange={x => setShare(gi, x)} />
+                    <div className="gis-row-head"><span><i className="tt-swatch" style={{ background: g.color }} />{g.label} · {g.name}</span><b>{gs ? fmtShare(gs.share) : '—'}</b></div>
+                    {gs && <span className="gis-cmp-bar" style={{ width: '100%', marginRight: 0 }}><i style={{ width: gs.share * 100 + '%', background: g.color }} /></span>}
                     {note && <div className="small pretty">{note}</div>}
-                  </div>
-                ) : (
-                  <div key={g.key} className="gis-row">
-                    <div className="gis-row-head"><span>{head}</span><b>{fmtShare(s.shares[gi])}</b></div>
-                    <div className="small pretty">The rest{note ? ' · ' + note : ''}</div>
                   </div>
                 );
               })}
-              <button type="button" className="tab tab-xs" style={{ alignSelf: 'flex-start' }} disabled={sharesAreDefault} onClick={() => set({ shares: DEFAULT_SHARES })}>Back to 60 / 20 / 20</button>
-              {result && result.moved > 0.001 && (
-                <p className="gis-warn">
-                  No {result.groups.filter(g => !g.lenKm).map(g => ROAD_GROUPS.findIndex(x => x.key === g.key)).map(gi => ROAD_GROUPS[gi].name.toLowerCase()).join(' or ')} in this area — {fmtShare(result.moved)} of the total goes to the other road types in proportion: {result.groups.filter(g => g.lenKm).map(g => ROAD_GROUPS.find(x => x.key === g.key)!.label + ' ' + fmtShare(g.share)).join(', ')}.
-                </p>
-              )}
-              <p className="small pretty" style={{ margin: 0 }}><b>3 · Grid:</b> each cell gets its length of each road type × that type's emission per km, added together.</p>
+              <p className="small pretty" style={{ margin: 0 }}>Each traffic segment takes the type of the mapped road it runs along (within {OSM_MATCH_M} m, same direction). The shares come out of the traffic; they are not set.</p>
 
               <div className="gis-sub">Fleet</div>
               <Check on={s.applyLevers} set={x => set({ applyLevers: x })}>Apply the dashboard levers</Check>
@@ -584,24 +567,26 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
         <div className="gis-table-wrap">
           <table className="gis-table compact">
             <thead>
-              <tr><th>Road type</th><th>Longest roads in the area</th><th className="r">Share</th><th className="r">Emission</th><th className="r">Road length</th><th className="r">Emission per km</th></tr>
+              <tr><th>Road type</th><th>Longest roads in the area</th><th className="r">Vehicle-km / hr</th><th className="r">Emission</th><th className="r">Share</th><th className="r">Road length</th><th className="r">Emission per km</th></tr>
             </thead>
             <tbody>
               {result?.groups.map((g, gi) => (
-                <tr key={g.key}>
-                  <td><i className="tt-swatch" style={{ background: ROAD_GROUPS[gi].color }} /><span className="hd">{ROAD_GROUPS[gi].label}</span> <span className="small">{ROAD_GROUPS[gi].name}</span></td>
-                  <td className="tt-wrap small">{g.roads.length ? g.roads.map(x => `${x.name} ${fmtKm(x.lenKm)} km`).join(' · ') + (g.roadCount > g.roads.length ? ` · +${g.roadCount - g.roads.length} more` : '') : 'none in the area'}</td>
-                  <td className="r" title={Math.abs(g.share - g.setShare) > 0.005 ? `${fmtShare(g.setShare)} asked; no road of a type in the area moves its share` : undefined}>{fmtShare(g.share)}{Math.abs(g.share - g.setShare) > 0.005 ? '*' : ''}</td>
+                <tr key={g.key} className={g.vk > 0 || g.lenKm > 0 ? '' : 'tt-dim'}>
+                  <td><i className="tt-swatch" style={{ background: SPLIT_GROUPS[gi].color }} /><span className="hd">{SPLIT_GROUPS[gi].label}</span> <span className="small">{SPLIT_GROUPS[gi].name}</span></td>
+                  <td className="tt-wrap small">{gi === ROAD_GROUPS.length ? SPLIT_GROUPS[gi].note : g.roads.length ? g.roads.map(x => `${x.name} ${fmtKm(x.lenKm)} km`).join(' · ') + (g.roadCount > g.roads.length ? ` · +${g.roadCount - g.roads.length} more` : '') : 'none in the area'}</td>
+                  <td className="r">{fmtInt(g.vk)}</td>
                   <td className="r hd">{fmtG(g.emission)}/hr</td>
-                  <td className="r">{fmtKm(g.lenKm)} km</td>
-                  <td className="r">{fmtG(g.perKm)}/hr</td>
+                  <td className="r">{fmtShare(g.share)}</td>
+                  <td className="r">{g.lenKm ? fmtKm(g.lenKm) + ' km' : '—'}</td>
+                  <td className="r">{g.lenKm ? fmtG(g.perKm) + '/hr' : '—'}</td>
                 </tr>
               ))}
               {result && (
                 <tr className="tt-total">
                   <td className="hd">All roads</td><td />
-                  <td className="r">100%</td>
+                  <td className="r">{fmtInt(result.groups.reduce((a, g) => a + g.vk, 0))}</td>
                   <td className="r hd">{fmtG(result.groups.reduce((a, g) => a + g.emission, 0))}/hr</td>
+                  <td className="r">100%</td>
                   <td className="r">{fmtKm(result.groups.reduce((a, g) => a + g.lenKm, 0))} km</td><td />
                 </tr>
               )}
@@ -609,7 +594,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
           </table>
         </div>
         <p className="meta pretty" style={{ margin: 'var(--space-3) 0 0' }}>
-          {result && result.moved > 0.001 ? '* Adjusted: a road type missing from the area passes its share to the others. ' : ''}Road type by designation: primary = national highways (NH, NE), secondary = state and district highways (SH, MDR, ODR), tertiary = every other road, read from each road's route number in OpenStreetMap. Each type's share of the total is spread evenly along its roads: emission per km = share × total ÷ road length.
+          Road type by designation: primary = national highways (NH, NE), secondary = state and district highways (SH, MDR, ODR), tertiary = every other mapped road, read from each road's route number in OpenStreetMap. Each traffic segment is matched to the mapped road it runs along (within {OSM_MATCH_M} m, same direction); segments with none are unmapped. Emission of a type = its vehicle-km × emission factors, so the shares are a result of the traffic. Emission per km = that emission ÷ the type's road length.
           {peakE ? ` The busiest cell (row ${peakE.row}, col ${peakE.col}) carries ${fmtG(peakE.value)}/hr.` : ''}
         </p>
       </section>
@@ -628,7 +613,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
             <span className="meta">{inspect ? `row ${inspect.row} · col ${inspect.col}` : 'click a cell on the map'}</span>
           </div>
           {inspect ? <Inspector r={inspect} speciesLabel={spec.label} on={on} /> : (
-            <p className="meta pretty" style={{ margin: 0 }}>Click the map to see a cell's road length by type × emission per km, and the vehicles in it.</p>
+            <p className="meta pretty" style={{ margin: 0 }}>Click the map to see a cell's vehicle-km by road type × emission factor, and the vehicles in it.</p>
           )}
         </section>
       </div>
@@ -738,7 +723,7 @@ function HoverBox({ register, result, metric, speciesLabel }: {
   const r = result.current;
   if (!h || !r) return null;
   const i = h.row * r.geom.n + h.col, f = r.fields;
-  if (!(f.length[i] > 0)) return null;
+  if (!(f.length[i] > 0) && !(f.vehicles[i] > 0)) return null;
   const g = f.roadtype[i];
   return (
     <div className="gis-hover">
@@ -758,6 +743,7 @@ function RoadPanel({ road, seg, total, speciesLabel, on }: { road: RoadInfo | nu
   if (road === undefined) return <p className="meta pretty" style={{ margin: 0 }}>Click a road on the map to see the emission on that whole road inside the area — for example every km of NH 44 — and TomTom's live traffic on it.</p>;
   if (road === null) return <p className="meta" style={{ margin: 0 }}>No mapped road within 80 m of the click.</p>;
   const e = road.byClass.reduce((a, x, ci) => a + (on(CLASS_KEYS[ci]) ? x : 0), 0);
+  const vk = road.vkByClass.reduce((a, x, ci) => a + (on(CLASS_KEYS[ci]) ? x : 0), 0);
   const rows = classes.map((c, ci) => ({ key: c.key, name: c.name, color: CATPALETTE[ci], active: on(c.key), e: road.byClass[ci] }));
   const maxE = Math.max(1e-12, ...rows.map(x => x.e));
   return (
@@ -775,9 +761,11 @@ function RoadPanel({ road, seg, total, speciesLabel, on }: { road: RoadInfo | nu
       </div>
       <dl className="gis-dl">
         <dt>Length in the area</dt><dd>{fmtKm(road.lenKm)} km{road.ways > 1 ? ` · ${road.ways} mapped sections` : ''}</dd>
+        <dt>Traffic matched to it</dt><dd>{fmtInt(vk)} vehicle-km / hr</dd>
         <dt>Emission per km</dt><dd>{road.lenKm ? fmtG(e / road.lenKm) + '/hr' : '—'}</dd>
       </dl>
       {!road.lenKm && <p className="small" style={{ margin: 0 }}>This road lies outside the chosen area.</p>}
+      {road.lenKm > 0 && !vk && <p className="small" style={{ margin: 0 }}>No traffic segment was matched to this road, so it carries no emission.</p>}
       <div className="gis-insp-sub"><span>{speciesLabel} by vehicle type</span></div>
       {rows.map(x => (
         <div key={x.key} className={'gis-insp-row' + (x.active ? '' : ' dim')}>
@@ -803,33 +791,34 @@ function RoadPanel({ road, seg, total, speciesLabel, on }: { road: RoadInfo | nu
 }
 
 function Inspector({ r, speciesLabel, on }: { r: TrafficInspect; speciesLabel: string; on: (c: ClassKey) => boolean }) {
-  const rows = ROAD_GROUPS.map((g, gi) => {
-    const perKm = (r.perKm[gi] || []).reduce((a, x, ci) => a + (on(CLASS_KEYS[ci]) ? x : 0), 0);
-    return { ...g, lenKm: r.lenKm[gi], perKm, e: r.lenKm[gi] * perKm };
-  }).filter(x => x.lenKm > 0);
-  const eTot = rows.reduce((a, x) => a + x.e, 0);
-  const nTot = r.vehicles.reduce((a, x, ci) => a + (on(CLASS_KEYS[ci]) ? x : 0), 0);
+  const sel = (xs: number[]) => xs.reduce((a, x, ci) => a + (on(CLASS_KEYS[ci]) ? x : 0), 0);
+  const rows = SPLIT_GROUPS.map((g, gi) => {
+    const x = r.groups[gi];
+    return { ...g, lenKm: x.lenKm, vk: sel(x.vk), e: sel(x.e) };
+  }).filter(x => x.lenKm > 0 || x.vk > 0);
+  const vkTot = rows.reduce((a, x) => a + x.vk, 0), eTot = rows.reduce((a, x) => a + x.e, 0);
+  const nTot = sel(r.vehicles);
   return (
     <div className="gis-insp">
-      {!r.inArea && <p className="gis-warn">This cell is outside the chosen area, so it gets no emission.</p>}
+      {!r.inArea && <p className="gis-warn">This cell is outside the chosen area, so it is not in the totals.</p>}
       {rows.length ? (
         <table className="gis-table compact">
           <thead>
-            <tr><th>Road type</th><th className="r">Length, km</th><th className="r">× Emission per km</th><th className="r">= Emission</th></tr>
+            <tr><th>Road type</th><th className="r">Road, km</th><th className="r">Vehicle-km / hr</th><th className="r">× EF = Emission</th></tr>
           </thead>
           <tbody>
             {rows.map(g => (
               <tr key={g.key}>
                 <td><i className="tt-swatch" style={{ background: g.color }} /><span className="hd">{g.label}</span></td>
-                <td className="r">{g.lenKm.toFixed(3)}</td>
-                <td className="r">{fmtG(g.perKm)}/hr</td>
-                <td className="r">{fmtG(r.inArea ? g.e : 0)}/hr</td>
+                <td className="r">{g.lenKm ? g.lenKm.toFixed(3) : '—'}</td>
+                <td className="r">{fmtN(g.vk)}</td>
+                <td className="r">{fmtG(g.e)}/hr</td>
               </tr>
             ))}
-            <tr className="tt-total"><td className="hd">This cell</td><td className="r">{rows.reduce((a, g) => a + g.lenKm, 0).toFixed(3)}</td><td /><td className="r hd">{fmtG(r.inArea ? eTot : 0)}/hr</td></tr>
+            <tr className="tt-total"><td className="hd">This cell</td><td className="r">{rows.reduce((a, g) => a + g.lenKm, 0).toFixed(3)}</td><td className="r">{fmtN(vkTot)}</td><td className="r hd">{fmtG(eTot)}/hr</td></tr>
           </tbody>
         </table>
-      ) : <p className="meta" style={{ margin: 0 }}>No mapped road in this cell, so no emission.</p>}
+      ) : <p className="meta" style={{ margin: 0 }}>No road and no traffic in this cell, so no emission.</p>}
 
       <div className="gis-insp-sub"><span>Vehicles in this cell now · traffic estimate</span></div>
       <div className="gis-insp-roads">
@@ -852,7 +841,7 @@ function Method({ speciesLabel, onExportAsc, onExportCsv, ready }: {
     <section className="blueprint panel">
       <div className="panel-head">
         <h4>How it is built</h4>
-        <span className="meta">TomTom live traffic · top-down inventory split by road type · placeholders in the shape of the real model</span>
+        <span className="meta">TomTom live traffic · bottom-up, cell by cell · placeholders in the shape of the real model</span>
       </div>
       <div className="gis-method">
         <div>
@@ -861,19 +850,19 @@ function Method({ speciesLabel, onExportAsc, onExportCsv, ready }: {
           <p className="pretty">TomTom's traffic tiles give the speed and congestion on every road segment in the area. TomTom does not publish vehicle counts or vehicle types, so the number of vehicles is estimated from that traffic: a Greenshields speed–flow curve, φ = 4r(1 − r), against the road's capacity C = lanes × PCU per lane (a road running at free flow carries {fmtPct(FLOW_FLOOR)} of capacity), split into the six vehicle types with the vehicle mix for that kind of road and IRC:106 PCU factors.</p>
         </div>
         <div>
-          <div className="kicker">2 · Total emission</div>
-          <pre className="gis-formula">E<sub>type</sub> = N × VKT × EF      E = Σ E<sub>type</sub></pre>
-          <p className="pretty">For each vehicle type — 2-wheeler, car, 3-wheeler, LCV, bus, HCV — the number of vehicles on the area's roads × the km each travels in the hour × that type's emission factor. The factor is constant per type: the dashboard's {speciesLabel} factor for the type's fleet (Vahan mix).</p>
+          <div className="kicker">2 · Emission in each cell</div>
+          <pre className="gis-formula">E<sub>cell</sub> = Σ<sub>type</sub> vehicle-km<sub>type, cell</sub> × EF<sub>type</sub></pre>
+          <p className="pretty">The vehicle-km of each type — 2-wheeler, car, 3-wheeler, LCV, bus, HCV — on the road segments inside the cell × that type's emission factor. A cell carries only its own traffic. The factor is constant per type: the dashboard's {speciesLabel} factor for the type's fleet (Vahan mix).</p>
         </div>
         <div>
-          <div className="kicker">3 · Split by road type</div>
-          <pre className="gis-formula">E<sub>road type</sub> = share × E      per km = E<sub>road type</sub> ÷ length</pre>
-          <p className="pretty">Primary: national highways (NH, NE). Secondary: state and district highways (SH, MDR, ODR). Tertiary: every other road. Each road's type comes from its route number in OpenStreetMap. Default shares are 60 / 20 / 20.</p>
+          <div className="kicker">3 · Total over the area</div>
+          <pre className="gis-formula">E = Σ<sub>cells</sub> E<sub>cell</sub> = Σ<sub>type</sub> N × VKT × EF</pre>
+          <p className="pretty">The cells of the area added up. Per vehicle type that is the number of vehicles on the road (vehicle-km ÷ speed) × the km each travels in the hour × the emission factor. A vehicle passing through many cells is counted once in total: each cell holds only the time it spends there.</p>
         </div>
         <div>
-          <div className="kicker">4 · Grid</div>
-          <pre className="gis-formula">E<sub>cell</sub> = Σ length<sub>type, cell</sub> × per km<sub>type</sub></pre>
-          <p className="pretty">Each cell's road length of each type × that type's emission per km, added over the three types. The cells add back to the total. A clicked road gets its length in the area × its type's emission per km. Length is per mapped carriageway, so a divided highway counts both sides.</p>
+          <div className="kicker">4 · Split by road type (output)</div>
+          <pre className="gis-formula">E<sub>road type</sub> = Σ<sub>its segments</sub> vehicle-km × EF</pre>
+          <p className="pretty">Each traffic segment takes the type of the mapped road it runs along. Primary: national highways (NH, NE). Secondary: state and district highways (SH, MDR, ODR). Tertiary: every other mapped road. Unmapped: roads not in the OpenStreetMap file. A clicked road gets the emission of the traffic matched to it inside the area.</p>
         </div>
       </div>
 
@@ -901,14 +890,14 @@ function Method({ speciesLabel, onExportAsc, onExportCsv, ready }: {
         </table>
       </div>
       <p className="meta pretty" style={{ margin: 'var(--space-3) 0 0' }}>
-        These are used only to estimate vehicles from TomTom's traffic; they do not decide the road type. Congested means below {fmtPct(CONGESTED_RATIO)} of free-flow speed. Constants live in <code>src/traffic/params.ts</code>; replace lanes, capacity and the vehicle mix with the road inventory and classified counts, and the shares with the agreed split.
+        These are used only to estimate vehicles from TomTom's traffic; they do not decide the road type. Congested means below {fmtPct(CONGESTED_RATIO)} of free-flow speed. Constants live in <code>src/traffic/params.ts</code>; replace lanes, capacity and the vehicle mix with the road inventory and classified counts.
       </p>
 
       <div className="gis-export">
         <div>
           <div className="kicker">Take it further</div>
           <p className="meta pretty" style={{ margin: '6px 0 0', maxWidth: 640 }}>
-            The map as drawn (inside the area) as an ESRI ASCII raster + projection for QGIS — cells without a road are NODATA — and the two tables as CSV. CRS: <code>{PROJ4}</code>
+            The map as drawn (inside the area) as an ESRI ASCII raster + projection for QGIS — cells with no road and no traffic are NODATA — and the two tables as CSV. CRS: <code>{PROJ4}</code>
           </p>
         </div>
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignSelf: 'center' }}>

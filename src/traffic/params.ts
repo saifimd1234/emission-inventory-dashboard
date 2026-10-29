@@ -1,9 +1,8 @@
 /* Constants for the TomTom emission grid. Placeholders in the shape of the
-   real model — replace with the lane inventory, the classified counts and
-   the agreed road-type split. */
+   real model — replace with the lane inventory and the classified counts. */
 import type { ClassKey } from '../data/emissionData';
 
-/* Road types by designation — how the total emission is split.
+/* Road types by designation — how the emission is reported by road.
    Assigned from the OpenStreetMap route reference (ref) of each road. */
 export type RoadTypeKey = 'nh' | 'sh' | 'other';
 export const ROAD_GROUPS: { key: RoadTypeKey; label: string; name: string; note: string; color: string }[] = [
@@ -24,8 +23,20 @@ export function designation(ref: string | undefined) {
 export const refTokens = (ref: string | undefined) =>
   (ref || '').split(/[;,]/).map(t => t.replace(/[\s-]+/g, '').toUpperCase()).filter(Boolean);
 
-/* Share of the total emission per road type, ROAD_GROUPS order. */
-export const DEFAULT_SHARES = [0.6, 0.2, 0.2];
+/* Traffic that matches no mapped road: TomTom roads the OpenStreetMap file
+   leaves out (it holds motorway to tertiary only). Reported as its own row
+   of the road-type split, after ROAD_GROUPS. */
+export const UNMAPPED_GROUP = {
+  key: 'unmapped', label: 'Unmapped', name: 'Roads not in the road file',
+  note: 'TomTom roads with no mapped motorway–tertiary road alongside', color: '#8a8f98'
+} as const;
+export const SPLIT_GROUPS = [...ROAD_GROUPS, UNMAPPED_GROUP];
+
+/* A TomTom segment takes the road type of the nearest OpenStreetMap way
+   within OSM_MATCH_M metres that runs within ~45° of it (|cos| ≥ OSM_MATCH_COS),
+   so a cross street at a junction is not picked. */
+export const OSM_MATCH_M = 40;
+export const OSM_MATCH_COS = 0.7;
 
 /* TomTom `road_type` values in the flow tiles, FRC order — used only to
    estimate vehicles from TomTom's speeds. lanes are per direction (an
