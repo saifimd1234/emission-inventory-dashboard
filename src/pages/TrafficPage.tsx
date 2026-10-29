@@ -54,7 +54,8 @@ const METRIC_TITLE: Record<Metric, string> = {
   emission: 'Emission', roadtype: 'Road type', vehicles: 'Vehicles on the road (traffic estimate)', congestion: 'Congestion'
 };
 
-const gradient = (stops: [number, string][]) => 'linear-gradient(90deg,' + stops.map(([t, c]) => `${c} ${t * 100}%`).join(',') + ')';
+/* The legend bar draws the map's colour scale, so it is a gradient by necessity. */
+const gradient = (stops: [number, string][]) => 'linear-gradient(90deg,' + stops.map(([t, c]) => `${c} ${t * 100}%`).join(',') + ')'; // taste-skill-ignore
 const fmtN = (x: number) => !isFinite(x) || x <= 0 ? '0' : x >= 1000 ? fmtInt(x) : x >= 10 ? x.toFixed(0) : x >= 1 ? x.toFixed(1) : x.toFixed(2);
 const fmtKmh = (x: number | null | undefined) => x == null || !(x >= 0) ? '—' : Math.round(x) + ' km/h';
 const fmtKm = (x: number) => x >= 100 ? fmtInt(x) : x >= 1 ? x.toFixed(1) : x.toFixed(2);

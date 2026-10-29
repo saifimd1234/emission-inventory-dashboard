@@ -7,12 +7,22 @@ import EmissionFactorsPage from './pages/EmissionFactorsPage';
 import ActivityPage from './pages/ActivityPage';
 import GisMapPage from './pages/GisMapPage';
 import TrafficPage from './pages/TrafficPage';
-import { buildView, initialState, type AppState } from './model/buildView';
+import { buildView, initialState, PAGES, type AppState, type NavKey } from './model/buildView';
 
 export type SetState = (patch: Partial<AppState> | ((s: AppState) => Partial<AppState>)) => void;
 
+/* Each page has its own hash route (#/traffic), so a page can be linked and
+   reloaded where it was. */
+const navFromHash = (): NavKey | null => {
+  const k = window.location.hash.replace(/^#\/?/, '');
+  return k in PAGES ? (k as NavKey) : null;
+};
+
 export default function App() {
-  const [state, setRaw] = useState<AppState>(initialState);
+  /* On a phone the sidebar is a drawer, so it starts closed there. */
+  const [state, setRaw] = useState<AppState>(() => ({
+    ...initialState, nav: navFromHash() ?? initialState.nav, sidebarOpen: window.innerWidth > 768
+  }));
   const setState: SetState = useCallback(
     patch => setRaw(s => ({ ...s, ...(typeof patch === 'function' ? patch(s) : patch) })),
     []
@@ -23,7 +33,17 @@ export default function App() {
     return () => clearInterval(clock);
   }, [setState]);
 
-  useEffect(() => { window.scrollTo(0, 0); }, [state.nav]);
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (navFromHash() !== state.nav) window.history.replaceState(null, '', '#/' + state.nav);
+    document.title = PAGES[state.nav].title + ' · Bengaluru transport emissions';
+  }, [state.nav]);
+
+  useEffect(() => {
+    const onHash = () => { const k = navFromHash(); if (k) setState({ nav: k }); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [setState]);
 
   const v = useMemo(() => buildView(state, setState), [state, setState]);
 

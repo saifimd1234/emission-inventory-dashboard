@@ -47,7 +47,8 @@ let saved: Settings = DEFAULTS;
 type ResultMeta = Omit<ComputeResult, 'values' | 'rgba' | 'baseValues'>;
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const COMPARE_SIZES = [50, 100, 200, 300, 500, 1000];
-const gradient = (stops: [number, string][]) => 'linear-gradient(90deg,' + stops.map(([t, c]) => `${c} ${t * 100}%`).join(',') + ')';
+/* The legend bar draws the map's colour scale, so it is a gradient by necessity. */
+const gradient = (stops: [number, string][]) => 'linear-gradient(90deg,' + stops.map(([t, c]) => `${c} ${t * 100}%`).join(',') + ')'; // taste-skill-ignore
 const deltaClass = (x: number | null | undefined) => x == null || Math.abs(x) < 0.0005 ? 'delta' : x < 0 ? 'delta good' : 'delta bad';
 
 export default function GisMapPage({ state, setState, v }: { state: AppState; setState: SetState; v: View }) {
@@ -151,6 +152,9 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
             c.selectCell(row, col);
             w.postMessage({ type: 'inspect', reqId: 0, row, col });
           } else { selCell.current = null; c.selectCell(null, null); setInspect(null); }
+        } else if (selJ.current === null && res.stats) {
+          /* Until a cell is picked, the inspector reads the busiest one. */
+          w.postMessage({ type: 'inspect', reqId: 0, row: res.stats.peakRow, col: res.stats.peakCol });
         }
       } else if (m.type === 'inspect') {
         setInspect(m.result);
@@ -492,7 +496,8 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
         </div>
       </div>
 
-      <div className="gis-grid-3">
+      <div className="gis-pair">
+        <div className="gis-col">
         <section className="blueprint panel">
           <div className="panel-head">
             <h4>Grid statistics</h4>
@@ -512,21 +517,24 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
 
         <section className="blueprint panel">
           <div className="panel-head">
+            <h4>Does the cell size change the answer?</h4>
+            <button type="button" className="tab tab-xs" onClick={runCompare} disabled={comparing}>{comparing ? 'Running…' : compare ? (compareStale ? 'Re-run with current settings' : 'Run again') : 'Compare cell sizes'}</button>
+          </div>
+          <p className="meta pretty" style={{ margin: 0 }}>The same {s.domainKm} km grid at six cell sizes: small cells keep a junction's peak, large ones average it out.</p>
+          {compare
+            ? <CompareTable rows={compare.rows} current={s.cellM} stale={compareStale} />
+            : <CompareFrame sizes={COMPARE_SIZES.filter(sz => Math.round(s.domainKm * 1000 / sz) <= MAX_CELLS_PER_SIDE)} current={s.cellM} />}
+        </section>
+        </div>
+
+        <section className="blueprint panel">
+          <div className="panel-head">
             <h4>Cell inspector</h4>
-            <span className="meta">{inspect ? `row ${inspect.row} · col ${inspect.col}` : 'click a cell or a junction'}</span>
+            <span className="meta">{inspect ? (selCell.current || selJ.current ? `row ${inspect.row} · col ${inspect.col}` : 'Busiest cell · click any cell to inspect it') : 'click a cell or a junction'}</span>
           </div>
           {inspect ? <Inspector r={inspect} vehicle={s.vehicle} fv={fv} perKm2={s.perKm2} cellM={geom?.cell || s.cellM} layer={s.layer} /> : (
             <p className="meta pretty" style={{ margin: 0 }}>Click any cell on the map to see where its load comes from — which vehicle classes, which road classes, and how much drifts in from nearby junctions.</p>
           )}
-        </section>
-
-        <section className="blueprint panel">
-          <div className="panel-head">
-            <h4>Does the cell size change the answer?</h4>
-          </div>
-          <p className="meta pretty" style={{ margin: '0 0 var(--space-3)' }}>Runs the current settings at six cell sizes over the same {s.domainKm} km grid. Small cells keep a junction's peak; large cells average it into the blocks around it.</p>
-          <button type="button" className="tab" onClick={runCompare} disabled={comparing}>{comparing ? 'Running…' : compare ? (compareStale ? 'Re-run with current settings' : 'Run again') : 'Compare cell sizes'}</button>
-          {compare && <CompareTable rows={compare.rows} current={s.cellM} stale={compareStale} />}
         </section>
       </div>
 
@@ -670,6 +678,28 @@ function Inspector({ r, vehicle, fv, perKm2, cellM, layer }: { r: InspectResult;
           ))}
         </>
       )}
+    </div>
+  );
+}
+
+/* The comparison's frame before it has run: the sizes it will try, a dash
+   where each figure will land. */
+function CompareFrame({ sizes, current }: { sizes: number[]; current: number }) {
+  return (
+    <div style={{ marginTop: 'var(--space-3)' }}>
+      <table className="gis-table compact">
+        <thead>
+          <tr><th>Cell</th><th className="r">Cells</th><th>Busiest cell, g/km²·hr</th><th className="r">Top 5% hold</th><th className="r">Hotspot km²</th></tr>
+        </thead>
+        <tbody>
+          {sizes.map(sz => (
+            <tr key={sz} className={sz === current ? 'on' : ''}>
+              <td className="hd">{sz >= 1000 ? '1 km' : sz + ' m'}</td>
+              {[0, 1, 2, 3].map(i => <td key={i} className={i === 1 ? '' : 'r'} style={{ color: 'var(--color-neutral-400)' }}>—</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </div>
   );
 }

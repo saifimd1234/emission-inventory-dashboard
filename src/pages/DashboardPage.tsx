@@ -3,7 +3,7 @@ import JunctionMap from '../components/JunctionMap';
 import type { AppState, View } from '../model/buildView';
 
 export default function DashboardPage({ state, setState, v }: { state: AppState; setState: SetState; v: View }) {
-  const sortColor = (k: string) => state.matrixSort === k ? 'var(--color-accent-700)' : 'var(--color-neutral-700)';
+  const sortColor = (k: string) => state.matrixSort === k ? 'var(--color-text)' : 'var(--color-neutral-600)';
 
   return (
     <div className="stack">
@@ -11,7 +11,7 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
       <div className="dashboard-kpi-grid">
         {v.kpis.map(k => (
           <div key={k.kicker} className="blueprint kpi-card">
-            <div className="kicker" style={{ fontSize: 11.5, letterSpacing: '.09em' }}>
+            <div className="meta" style={{ fontSize: 13, fontWeight: 500 }}>
               {k.kicker}
             </div>
 
@@ -32,14 +32,14 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
 
             <div style={{ marginTop: 'auto', paddingTop: 6 }}>
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
-                <span style={{ font: '700 32px/1 var(--font-heading)', letterSpacing: '-.01em', color: 'var(--color-text)' }}>
+                <span style={{ font: '500 30px/1 var(--font-heading)', letterSpacing: '-.02em', color: 'var(--color-text)' }}>
                   {k.value}
                 </span>
-                <span style={{ font: '600 13px/1 var(--font-heading)', color: 'var(--color-neutral-700)' }}>
+                <span style={{ font: '400 14px/1 var(--font-body)', color: 'var(--color-neutral-600)' }}>
                   {k.unit}
                 </span>
               </div>
-              <div className="pretty" style={{ fontSize: 12, color: 'var(--color-neutral-700)', marginTop: 5, lineHeight: 1.35 }}>
+              <div className="pretty" style={{ fontSize: 12, color: 'var(--color-neutral-600)', marginTop: 6, lineHeight: 1.4 }}>
                 {k.sub}
               </div>
             </div>
@@ -105,34 +105,32 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
                       gridTemplateColumns: '1fr 120px 140px',
                       gap: 'var(--space-3)',
                       alignItems: 'center',
-                      padding: '8px 12px',
-                      marginTop: 3,
-                      background: r.color + '14',
-                      borderLeft: '3px solid ' + r.color
+                      padding: '10px 0',
+                      borderTop: '1px solid var(--color-rule)'
                     }}
                   >
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
                       <span className="swatch" style={{ background: r.color }} />
-                      <span style={{ font: '600 14px/1.2 var(--font-heading)' }}>{r.name}</span>
+                      <span style={{ font: '500 14px/1.2 var(--font-body)' }}>{r.name}</span>
                     </div>
-                    <div className="r" style={{ font: '600 17px/1 var(--font-heading)', color: 'var(--color-neutral-800)' }}>
+                    <div className="r" style={{ font: '400 15px/1 var(--font-body)', color: 'var(--color-neutral-700)' }}>
                       {r.numberLabel}
                     </div>
                     <div className="r">
-                      <div style={{ font: '600 17px/1 var(--font-heading)', color: r.color }}>
+                      <div style={{ font: '600 15px/1 var(--font-body)', color: 'var(--color-text)' }}>
                         {r.emissionPctLabel}
                       </div>
-                      <div style={{ fontSize: 11.5, color: 'var(--color-neutral-700)', marginTop: 2 }}>
+                      <div style={{ fontSize: 12, color: 'var(--color-neutral-600)', marginTop: 3 }}>
                         {r.emissionUnitLabel}
                       </div>
                     </div>
                   </div>
                 ))}
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 140px', gap: 'var(--space-3)', borderTop: '1px solid var(--color-divider)', marginTop: 8, paddingTop: 10 }}>
-                  <div className="th-lg">Total transport emission</div>
-                  <div className="r hd" style={{ fontSize: 14.5 }}>100%</div>
-                  <div className="r hd" style={{ fontSize: 14.5 }}>{v.gridTotalLabel}</div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 140px', gap: 'var(--space-3)', borderTop: '1px solid var(--color-divider)', paddingTop: 12 }}>
+                  <div style={{ fontWeight: 600 }}>Total transport emission</div>
+                  <div className="r hd" style={{ fontSize: 15 }}>100%</div>
+                  <div className="r hd" style={{ fontSize: 15 }}>{v.gridTotalLabel}</div>
                 </div>
               </div>
             </div>
@@ -143,7 +141,7 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
                   {v.stageHead.map(s => (
                     <div key={s.key} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span className="swatch-stage" style={{ background: s.color }} />
-                      <span style={{ fontSize: 11.5, color: 'var(--color-neutral-800)', fontWeight: 500 }}>{s.label}</span>
+                      <span style={{ fontSize: 12, color: 'var(--color-neutral-700)', fontWeight: 500 }}>{s.label}</span>
                     </div>
                   ))}
                 </div>
@@ -151,16 +149,16 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
                 {v.barRows.map(r => (
                   <div key={r.key} className="rule-row" style={{ display: 'grid', gridTemplateColumns: '124px 1fr 78px 52px', gap: 'var(--space-3)', alignItems: 'center', padding: '9px 0' }}>
                     <div style={{ minWidth: 0 }}>
-                      <div style={{ font: '600 13.5px/1.15 var(--font-heading)' }}>{r.name}</div>
+                      <div style={{ font: '500 14px/1.2 var(--font-body)' }}>{r.name}</div>
                       <div className="small" style={{ marginTop: 2 }}>{r.countLabel}</div>
                     </div>
-                    <div style={{ height: 26, background: 'rgba(29,31,32,.05)', border: '1px solid rgba(29,31,32,.12)', position: 'relative' }}>
+                    <div style={{ height: 20, background: 'var(--color-neutral-100)', borderRadius: 3, overflow: 'hidden', position: 'relative' }}>
                       <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: r.width, display: 'flex', transition: 'width .35s ease' }}>
-                        {r.segs.map(g => <div key={g.key} title={g.title} style={{ width: g.width, background: g.color, height: '100%' }} />)}
+                        {r.segs.map(g => <div key={g.key} title={g.title} style={{ width: g.width, background: g.color, height: '100%', boxShadow: 'inset -1px 0 0 #fff' }} />)}
                       </div>
                     </div>
-                    <div className="r hd" style={{ fontSize: 13.5 }}>{r.totalLabel}</div>
-                    <div className="r" style={{ fontSize: 12, color: 'var(--color-neutral-700)' }}>{r.shareLabel}</div>
+                    <div className="r hd" style={{ fontSize: 14 }}>{r.totalLabel}</div>
+                    <div className="r" style={{ fontSize: 12, color: 'var(--color-neutral-600)' }}>{r.shareLabel}</div>
                   </div>
                 ))}
               </div>
@@ -172,16 +170,16 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
 
         {/* Cell Geography (Map) */}
         <div className="blueprint panel" style={{ padding: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-          <div style={{ padding: 'var(--space-4) var(--space-5) var(--space-3)' }}>
+          <div style={{ padding: 'var(--space-6) var(--space-6) var(--space-4)' }}>
             <h4 className="h4">Cell geography — emission map of city</h4>
             <div className="meta" style={{ marginTop: 4 }}>
               Selected cell: <strong>{v.selectedName}</strong>
             </div>
           </div>
-          <div style={{ flex: '1 1 auto', minHeight: 320, overflow: 'hidden', position: 'relative', borderTop: '1px solid var(--color-divider)', borderBottom: '1px solid var(--color-divider)' }}>
+          <div style={{ flex: '1 1 auto', minHeight: 320, overflow: 'hidden', position: 'relative', borderTop: '1px solid var(--color-rule)', borderBottom: '1px solid var(--color-rule)' }}>
             <JunctionMap species={state.species} selected={state.selected} onSelect={id => setState({ selected: id })} />
           </div>
-          <div className="meta pretty" style={{ padding: 'var(--space-3) var(--space-5)' }}>
+          <div className="meta pretty" style={{ padding: 'var(--space-3) var(--space-6) var(--space-4)' }}>
             Shading follows the baseline run. For the city-wide road and junction grid, open{' '}
             <a href="#" onClick={e => { e.preventDefault(); setState({ nav: 'gis' }); }}>
               QGIS map
@@ -223,18 +221,19 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
                     alignItems: 'center',
                     padding: '8px 4px',
                     cursor: 'pointer',
-                    background: h.selected ? 'rgba(156,42,31,.09)' : 'transparent',
+                    background: h.selected ? 'var(--color-active)' : 'transparent',
+                    borderRadius: 4,
                     transition: 'background .12s ease'
                   }}
                 >
-                  <span style={{ width: 13, height: 13, background: h.color, border: '1px solid rgba(29,31,32,.35)' }} />
+                  <span style={{ width: 12, height: 12, borderRadius: 2, background: h.color }} />
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ font: '600 13.5px/1.15 var(--font-heading)' }}>{h.name}</div>
+                    <div style={{ font: '500 14px/1.2 var(--font-body)' }}>{h.name}</div>
                     <div className="small" style={{ marginTop: 2 }}>{h.meta}</div>
                   </div>
-                  <div className="r hd" style={{ fontSize: 13.5 }}>{h.valueLabel}</div>
-                  <div className="r" style={{ fontSize: 12, color: 'var(--color-neutral-800)' }}>{h.shareLabel}</div>
-                  <div className="r" style={{ fontSize: 12, color: 'var(--color-neutral-800)' }}>{h.intensityLabel}</div>
+                  <div className="r hd" style={{ fontSize: 14 }}>{h.valueLabel}</div>
+                  <div className="r" style={{ fontSize: 13, color: 'var(--color-neutral-700)' }}>{h.shareLabel}</div>
+                  <div className="r" style={{ fontSize: 13, color: 'var(--color-neutral-700)' }}>{h.intensityLabel}</div>
                 </div>
               ))}
             </div>
@@ -254,8 +253,8 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
             </div>
           </div>
 
-          <div className="heatmap-scroll-wrap" style={{ flex: 1 }}>
-            <div className="heatmap-inner">
+          <div className="heatmap-scroll-wrap" style={{ flex: 1, display: 'flex' }}>
+            <div className="heatmap-inner" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '124px 1fr', gap: 'var(--space-3)', alignItems: 'center', marginBottom: 4 }}>
                 <div />
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(24, 1fr)', gap: 1.5 }}>
@@ -263,11 +262,10 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
                     <div
                       key={i}
                       style={{
-                        fontSize: 10.5,
-                        fontFamily: 'var(--font-heading)',
+                        fontSize: 11,
                         textAlign: 'center',
-                        color: h.current ? 'var(--color-accent-700)' : 'var(--color-neutral-700)',
-                        fontWeight: h.current ? 700 : 500,
+                        color: h.current ? 'var(--color-text)' : 'var(--color-neutral-600)',
+                        fontWeight: h.current ? 600 : 400,
                         paddingBottom: 3
                       }}
                     >
@@ -284,17 +282,19 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
                     display: 'grid',
                     gridTemplateColumns: '124px 1fr',
                     gap: 'var(--space-3)',
-                    alignItems: 'center',
-                    marginTop: 2,
-                    padding: '2px 0'
+                    alignItems: 'stretch',
+                    flex: '1 1 0',
+                    minHeight: 24,
+                    marginTop: 3
                   }}
                 >
                   <div
                     onClick={r.pick}
                     style={{
-                      font: '600 12.5px/1.15 var(--font-heading)',
+                      font: (r.selected ? '600' : '500') + ' 13px/1.2 var(--font-body)',
                       cursor: 'pointer',
-                      color: r.selected ? 'var(--color-accent-700)' : 'var(--color-text)',
+                      alignSelf: 'center',
+                      color: 'var(--color-text)',
                       overflow: 'hidden',
                       textOverflow: 'ellipsis',
                       whiteSpace: 'nowrap'
@@ -303,17 +303,16 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
                   >
                     {r.name}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(24, 1fr)', gap: 1.5 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(24, 1fr)', gap: 2 }}>
                     {r.cells.map((c, ci) => (
                       <div
                         key={ci}
                         title={c.title}
                         style={{
-                          aspectRatio: '1',
-                          width: '100%',
                           minWidth: 14,
+                          borderRadius: 2,
                           background: c.color,
-                          outline: c.current ? '2px solid #1a301d' : 'none',
+                          outline: c.current ? '2px solid var(--color-ink)' : 'none',
                           outlineOffset: -1
                         }}
                       />
@@ -324,17 +323,17 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
             </div>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap', marginTop: 'auto', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--color-divider)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-4)', flexWrap: 'wrap', marginTop: 'var(--space-4)', paddingTop: 'var(--space-3)', borderTop: '1px solid var(--color-rule)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
               <span className="th" style={{ paddingBottom: 0 }}>Low</span>
               <div style={{ display: 'flex', gap: 2 }}>
                 {v.legend.map(c => (
-                  <span key={c} style={{ width: 18, height: 10, background: c, border: '1px solid rgba(29,31,32,.22)' }} />
+                  <span key={c} style={{ width: 18, height: 10, borderRadius: 2, background: c }} />
                 ))}
               </div>
               <span className="th" style={{ paddingBottom: 0 }}>High</span>
             </div>
-            <div style={{ fontSize: 12, color: 'var(--color-neutral-700)' }}>
+            <div style={{ fontSize: 12, color: 'var(--color-neutral-600)' }}>
               Hour-of-day corridor diurnal range {v.heatRangeLabel}.
             </div>
           </div>

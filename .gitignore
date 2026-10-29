@@ -7,3 +7,6 @@ dist/
 .env
 .env.local
 .env.*.local
+
+# taste-skill working files
+.taste-skill/

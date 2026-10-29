@@ -49,14 +49,14 @@ export const PAGES: Record<NavKey, { label: string; title: string; blurb: string
 export const RAMP = ['#e9f5d5', '#a9dd7c', '#5fbe4f', '#f2c53d', '#ee8b2b', '#d8412f', '#7b1418'];
 export const CATPALETTE = ['#7b1418', '#b9483b', '#c9822c', '#3f7d54', '#3f6e91', '#6a4c93'];
 const MUTED = 'var(--color-neutral-600)';
-const GOOD = '#3f7d54', BAD = '#9c2a1f';
+const GOOD = 'var(--color-positive)', BAD = 'var(--color-negative)';
 
 export const pad = (n: number) => String(n).padStart(2, '0');
 
 export const tabBtn = (act: boolean): CSSProperties => ({
-  font: '600 12px/1 var(--font-heading)', padding: '7px 11px', cursor: 'pointer', borderRadius: 0,
-  border: '1px solid ' + (act ? '#9c2a1f' : 'var(--color-divider)'),
-  background: act ? '#9c2a1f' : 'transparent', color: act ? 'var(--color-bg)' : 'var(--color-text)', whiteSpace: 'nowrap'
+  font: '500 13px/1 var(--font-body)', padding: '7px 12px', cursor: 'pointer', borderRadius: 'var(--radius-md)',
+  border: '1px solid ' + (act ? 'var(--color-ink)' : 'var(--color-control)'),
+  background: act ? 'var(--color-ink)' : 'var(--color-surface)', color: act ? '#fff' : 'var(--color-neutral-700)', whiteSpace: 'nowrap'
 });
 
 export function currentHour(s: AppState) {
@@ -176,7 +176,7 @@ export function buildView(state: AppState, setState: Set) {
   const fillStyle = (val: number, min: number, max: number): CSSProperties => {
     const center = (0 - min) / (max - min) * 100;
     const pos = (val - min) / (max - min) * 100;
-    return { left: Math.min(center, pos) + '%', right: (100 - Math.max(center, pos)) + '%', background: val >= 0 ? '#9c2a1f' : '#7a7a7d' };
+    return { left: Math.min(center, pos) + '%', right: (100 - Math.max(center, pos)) + '%', background: val >= 0 ? 'var(--color-ink)' : 'var(--color-neutral-400)' };
   };
   const allLeverRows = V.levers.map(l => ({
     key: l.key, label: l.label, note: l.note, value: L[l.key], min: l.min, max: l.max, step: l.step,

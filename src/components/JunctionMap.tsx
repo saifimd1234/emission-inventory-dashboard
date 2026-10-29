@@ -62,8 +62,8 @@ export default function JunctionMap({ species, selected, onSelect }: {
         '<div style="display:flex;align-items:center;gap:7px;cursor:pointer">' +
           '<span style="width:26px;height:26px;flex:none;background:' + color + ';border:1px solid ' + (on ? STEEL : DEEP) +
             ';box-shadow:0 0 0 ' + (on ? '3px' : '2px') + ' rgba(242,242,243,.8)' + (on ? ',0 0 0 4px ' + STEEL : '') + '"></span>' +
-          '<span style="font:600 12.5px/1.1 \'Barlow Condensed\',sans-serif;letter-spacing:.01em;color:' + INK +
-            ';background:rgba(242,242,243,.9);padding:3px 6px;border:1px solid rgba(29,31,32,.18);white-space:nowrap">' + fmt(vals[i]) + '</span>' +
+          '<span style="font:600 12px/1.1 var(--font-body);color:' + INK +
+            ';background:rgba(255,255,255,.94);padding:3px 6px;border-radius:4px;border:1px solid rgba(29,31,32,.14);white-space:nowrap">' + fmt(vals[i]) + '</span>' +
         '</div>';
     });
   }, [species, selected]);
