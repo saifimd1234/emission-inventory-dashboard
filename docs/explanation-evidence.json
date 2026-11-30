@@ -1,0 +1,90 @@
+{
+  "basis": "Offline checks against working-tree code; synthetic traffic, no provider requests.",
+  "corridor": {
+    "vehiclesPerHour": 53650,
+    "rawPm25GPerHour": 2923.2315839999997,
+    "calibration": 0.18746376544349763,
+    "displayedPm25GPerHour": 548,
+    "baselineEF": {
+      "2w": 0.0271024,
+      "car": 0.019113599999999998,
+      "3w": 0.0362592,
+      "lcv": 0.21751199999999998,
+      "bus": 0.34353600000000006,
+      "hcv": 0.543648
+    }
+  },
+  "roadData": {
+    "fetched": "2026-09-27T15:33:55.882Z",
+    "ways": 19229,
+    "junctions": 45
+  },
+  "defaultTiles": [
+    {
+      "z": 12,
+      "tiles": 25,
+      "tomtomRequests": 50
+    },
+    {
+      "z": 13,
+      "tiles": 81,
+      "tomtomRequests": 162
+    }
+  ],
+  "cellSizes": [
+    {
+      "cellM": 50,
+      "trafficN": 600,
+      "trafficActualKm": 30,
+      "cityN": 800,
+      "cityActualKm": 40
+    },
+    {
+      "cellM": 75,
+      "trafficN": 533,
+      "trafficActualKm": 39.975,
+      "cityN": 533,
+      "cityActualKm": 39.975
+    },
+    {
+      "cellM": 100,
+      "trafficN": 400,
+      "trafficActualKm": 40,
+      "cityN": 400,
+      "cityActualKm": 40
+    },
+    {
+      "cellM": 200,
+      "trafficN": 200,
+      "trafficActualKm": 40,
+      "cityN": 200,
+      "cityActualKm": 40
+    },
+    {
+      "cellM": 500,
+      "trafficN": 80,
+      "trafficActualKm": 40,
+      "cityN": 80,
+      "cityActualKm": 40
+    },
+    {
+      "cellM": 1000,
+      "trafficN": 40,
+      "trafficActualKm": 40,
+      "cityN": 40,
+      "cityActualKm": 40
+    }
+  ],
+  "synthetic": {
+    "total": 391.4533236125733,
+    "aggregatedTotal": 352.6314652565918,
+    "checksPassed": [
+      "cell/class/road totals reconcile",
+      "fixed-footprint resolution preserves emission",
+      "congestion aggregation changes flow",
+      "missing-source fallback",
+      "smooth appearance changes values but not KPIs",
+      "edge blur loses in-domain mass"
+    ]
+  }
+}

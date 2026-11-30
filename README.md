@@ -4,11 +4,19 @@
 
 A working build of the Claude Design mock-ups in `Map planning with city junctions/` (admin v2), plus a new **QGIS map** page that grids road-network and junction emissions over Bengaluru.
 
+For a complete explanation with flowcharts, worked KPI examples, map-layer order,
+API aggregation, assumptions and tile-size effects, read the
+[professor guide](docs/professor-guide.md) or open
+[the printable HTML guide](public/project-explained.html) in a browser.
+The guide follows the current code and identifies older descriptions below that
+no longer match it (including the former 60/20/20 road allocation).
+
 ```bash
 npm install
 npm run dev        # http://localhost:5173
 npm run build      # typecheck + production bundle in dist/
 npm run fetch-roads   # re-download the OSM road network (optional)
+python scripts/build-safar.py   # rebuild the SAFAR grids from data/ (needs pandas, openpyxl)
 ```
 
 The **TomTom traffic** page needs a TomTom Traffic API key. Copy `.env.example` to
@@ -45,6 +53,7 @@ so nothing needs to change when running locally at the root.
 | Control levers | Fleet levers and engine conversions; re-runs the model |
 | **QGIS map** | City emission grid — see below |
 | **TomTom traffic** | Live congestion, vehicles and emission on the same grid — see below |
+| **SAFAR inventory** | SAFAR 2018 all-sector PM2.5 / PM10 grids (India 10 km, Delhi NCR 400 m) — see below |
 | Emission factors / Activity data | Constants and assumptions |
 
 ## QGIS map — how the overlay is built
@@ -95,6 +104,24 @@ Tables give emission by vehicle type and by road type; the map shows emission, r
 vehicles or congestion. The map exports as `.asc` for QGIS and the tables as CSV. Constants
 (lanes, capacities, vehicle mix, PCU, shares) are placeholders in `src/traffic/params.ts`.
 
+## SAFAR inventory — the all-sector baseline
+
+The four SAFAR workbooks in `data/` (India 10 km and Delhi NCR 400 m, PM2.5 and PM10, base year 2018,
+tonnes per cell per year) are converted by `scripts/build-safar.py` into `public/data/safar/`:
+one little-endian Float32 file per dataset, laid out `[sector][row][col]`, row 0 the southern
+cell centre, plus `index.json` with each grid's origin, step and sector totals. The workbooks'
+TOTAL column is dropped (it equals the sector sum to within rounding). Sectors: transport,
+road dust, industry, thermal power plants, residential, other.
+
+The page draws the grid one pixel per cell, resampled to Mercator rows so cells stay on their
+latitude, and lets you switch sectors off, scale transport (optionally with road dust following
+it), colour by emission, main source or transport share, and show per cell or per km². Totals and
+hotspots follow the map view. For Delhi NCR it compares the 400 m totals with the 10 km cells
+over the same box, which disagree a lot by sector (industry most of all).
+
+The transport slider is the coupling point for the live model: hold the other sectors at their
+2018 values and replace the transport layer with the TomTom page's per-cell emission, regridded.
+
 ## Opening the grid in QGIS
 
 1. On the QGIS map page, click **Grid raster (.asc + .prj)** and **Junctions (.geojson)**.
@@ -107,4 +134,4 @@ The script sets the CRS, applies the same log colour ramp, builds cell outlines 
 - Road network © OpenStreetMap contributors, ODbL — `public/data/bengaluru-roads.json`, 60 × 60 km around the city centre, with each road's route number (`ref`) for the TomTom page's road types.
 - Junction positions are snapped to the nearest arterial (≤ 250 m) at load time.
 - Traffic flow © TomTom, fetched live in the browser with your key.
-- Every number is a placeholder in the shape of the real model — modelled, not measured, transport only.
+- Every number is a placeholder in the shape of the real model — modelled, not measured, transport only — except on the SAFAR inventory page, which shows the SAFAR (IITM Pune) 2018 gridded inventory as supplied in `data/`.

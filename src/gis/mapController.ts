@@ -5,7 +5,12 @@
    drops every cell cue (outlines, frame, cell boxes). */
 import L from 'leaflet';
 import type { ComputeResult, JunctionPaint } from './engine';
-import { CENTRE, cellBounds, cellOf, gridBounds, toLatLng, toXY, type GridGeom } from './projection';
+import { cellBounds, centre, cellOf, gridBounds, toLatLng, toXY, type GridGeom } from './projection';
+import { mapboxTrafficLayer } from './mapboxTraffic';
+import { pollutionColor } from './pollutionColor';
+import { ALERT_G_HR, isAlert } from './alerts';
+
+export type OverlaySource = { kind: 'raster'; url: string; attribution: string } | { kind: 'mapbox-traffic'; token: string };
 
 export interface JunctionView {
   id: string; name: string; lat: number; lng: number; veh: number; heavy: number;
@@ -92,7 +97,6 @@ const ROAD_STYLE = [
   { weight: 0.7, opacity: 0.24 }
 ];
 
-const SIGNAL_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5" y="1.2" width="6" height="13.6" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.4"/><circle cx="8" cy="4.6" r="1.25" fill="currentColor"/><circle cx="8" cy="8" r="1.25" fill="currentColor"/><circle cx="8" cy="11.4" r="1.25" fill="currentColor"/></svg>';
 
 /* Bilinear read of a per-cell field at a map position (cell centres as nodes). */
 function sample(arr: Float32Array, g: GridGeom, lat: number, lng: number) {
@@ -115,7 +119,8 @@ export class MapController {
   private selRect: L.Rectangle;
   private selPoint: L.CircleMarker;
   private markers = new Map<string, L.Marker>();
-  private overlayTiles: L.TileLayer | null = null;
+  private overlayTiles: L.GridLayer | null = null;
+  private overlayId = '';
   private highlight: L.Polyline | null = null;
   private areaRect: L.Rectangle | null = null;
   private skipClick = false;
@@ -137,7 +142,7 @@ export class MapController {
     onJunctionClick: (id: string) => void;
   }) {
     const map = this.map = L.map(el, { zoomControl: true, zoomSnap: 0.25, minZoom: 9, maxZoom: 18 })
-      .setView([CENTRE.lat, CENTRE.lng], 11);
+      .setView([centre().lat, centre().lng], 11);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: 'Roads and basemap © OpenStreetMap contributors', maxZoom: 19
     }).addTo(map);
@@ -212,7 +217,7 @@ export class MapController {
     if (this.dead) return;
     this.junctions = list;
     list.forEach(j => {
-      const m = L.marker([j.lat, j.lng], { icon: this.icon('#b7b7ba', '#1d1f20', false), keyboard: false, riseOnHover: true });
+      const m = L.marker([j.lat, j.lng], { icon: this.icon(-1, false), keyboard: false, riseOnHover: true });
       m.bindTooltip(j.name, { direction: 'top', offset: [0, -12], className: 'gis-tip', opacity: 1 });
       m.on('click', () => this.h.onJunctionClick(j.id));
       this.markers.set(j.id, m);
@@ -220,11 +225,15 @@ export class MapController {
     });
   }
 
-  private icon(color: string, ink: string, on: boolean) {
+  /* A round point, dark green (low) to maroon (high) by the junction's place on
+     the colour scale, with a slow glow that pulses on and off. */
+  private icon(t: number, on: boolean, alert = false) {
+    const color = t < 0 ? '#9a9a9e' : pollutionColor(t);
+    const delay = -((t < 0 ? 0 : t) * 2.2).toFixed(2);
     return L.divIcon({
       className: 'gis-jn-wrap',
       iconSize: [24, 24], iconAnchor: [12, 12],
-      html: `<div class="gis-jn${on ? ' on' : ''}" style="background:${color};color:${ink}">${SIGNAL_SVG}</div>`
+      html: `<div class="gis-jn${on ? ' on' : ''}" style="--jn:${color};animation-delay:${delay}s">${alert ? '<span class="gis-jn-alert" aria-label="Above alert level">!</span>' : ''}</div>`
     });
   }
 
@@ -258,15 +267,19 @@ export class MapController {
     if (!this.fitted) { this.map.fitBounds(b, { padding: [8, 8] }); this.fitted = true; }
   }
 
-  /* A raster tile layer drawn above the grid (e.g. TomTom flow lines), or none. */
-  setOverlayTiles(url: string | null, opacity = 1, attribution = '') {
+  /* A tile layer drawn above the grid — TomTom's raster flow tiles or Mapbox's
+     traffic vector tiles drawn as lines — or none. */
+  setOverlayTiles(src: OverlaySource | null, opacity = 1) {
     if (this.dead) return;
-    if (this.overlayTiles && (!url || (this.overlayTiles as unknown as { _url: string })._url !== url)) {
-      this.overlayTiles.remove(); this.overlayTiles = null;
-    }
-    if (!url) return;
+    const id = src ? JSON.stringify(src) : '';
+    if (this.overlayTiles && this.overlayId !== id) { this.overlayTiles.remove(); this.overlayTiles = null; }
+    this.overlayId = id;
+    if (!src) return;
     if (!this.overlayTiles) {
-      this.overlayTiles = L.tileLayer(url, { pane: 'overlayTilesPane', opacity, maxZoom: 19, attribution, crossOrigin: true }).addTo(this.map);
+      const o = { pane: 'overlayTilesPane', opacity, maxZoom: 19 };
+      this.overlayTiles = (src.kind === 'mapbox-traffic'
+        ? mapboxTrafficLayer(src.token, o)
+        : L.tileLayer(src.url, { ...o, attribution: src.attribution, crossOrigin: true })).addTo(this.map);
     } else this.overlayTiles.setOpacity(opacity);
   }
 
@@ -325,10 +338,12 @@ export class MapController {
     paint.forEach(p => {
       const m = this.markers.get(p.id);
       if (!m) return;
-      m.setIcon(this.icon(p.color, p.ink, p.id === selected));
+      const alert = isAlert(p);
+      m.setIcon(this.icon(p.t, p.id === selected, alert));
       const j = this.junctions.find(x => x.id === p.id);
-      m.setTooltipContent(`<b>${j ? j.name : p.id}</b><br>${label(p)}`);
-      m.setZIndexOffset(p.id === selected ? 1000 : Math.round(p.t * 500));
+      m.setTooltipContent(`<b>${j ? j.name : p.id}</b><br>${label(p)}`
+        + (alert ? `<br><span class="gis-tip-alert">! Over ${ALERT_G_HR} g/hr in its cell</span>` : ''));
+      m.setZIndexOffset(p.id === selected ? 1000 : alert ? 800 : Math.round(p.t * 500));
     });
   }
 

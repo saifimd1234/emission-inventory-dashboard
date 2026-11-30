@@ -174,7 +174,7 @@ vehicle-km/hr         = vehicles/hr × ℓ_segment × directions
 vehicle-km by type    = vehicle-km/hr × share_type     (mix of that TomTom road type)
 ```
 
-Origin: the linear speed–density model of [Greenshields et al. (1935)](https://trid.trb.org/View/120649), *A study of traffic capacity*, Proc. Highway Research Board 14(1): 448–477. With `v = v_f(1 − k/k_j)` and `r = v/v_f`, flow is `q = v_f k_j r(1−r)`, whose maximum is `v_f k_j/4`; hence `q/q_max = 4r(1−r)`. That identity is the whole of what the paper contributes here.
+Origin: the linear speed–density model of [Greenshields (1935)](https://web.archive.org/web/2026/https://onlinepubs.trb.org/Onlinepubs/hrbproceedings/14/14P1-023.pdf), *A study of traffic capacity*, Proc. Highway Research Board 14(1): 448–477 (paper eq. 1, p. 469). With *v* = *v*<sub>f</sub>(1 − *k*/*k*<sub>j</sub>) and *r* = *v*/*v*<sub>f</sub>, flow *q* = *k*·*v* becomes *q* = *v*<sub>f</sub> *k*<sub>j</sub> *r*(1−*r*), whose maximum is *v*<sub>f</sub>*k*<sub>j</sub>/4; hence *q*/*q*<sub>max</sub> = 4*r*(1−*r*). That identity is the whole of what the paper contributes here. Step-by-step explanation and the check against the paper's own numbers: [`docs/references/02-greenshields-speed-flow.md`](docs/references/02-greenshields-speed-flow.md).
 
 **Not from Greenshields:** the 20 % floor above `r = 0.5` (pure Greenshields gives 0 at free flow) and the choice of the congested branch for `r ≤ 0.5`. `φ` values: r = 0.05 → 0.19; 0.2 → 0.64; 0.5 → 1.00; 0.6 → 0.97; 0.8 → 0.71; 1.0 → 0.20. Speed ratio floor `RATIO_MIN = 0.05`.
 
@@ -407,10 +407,12 @@ Replace, in order: (1) emission factors and fleet mix with a cited Indian source
 
 ## 11. References (all opened or searched for this review)
 
+A per-assumption register with sources, links and candidate replacements (including the ARAI 2007 emission-factor report and the CPCB/TERI 2010 Bangalore inventory, located after this review) is in [`docs/references/`](docs/references/README.md).
+
 | # | Reference | Used for |
 |---|---|---|
 | 1 | [IRC:106-1990, *Guidelines for Capacity of Urban Roads in Plain Areas* (PDF)](https://law.resource.org/pub/in/bis/irc/irc.gov.in.106.1990.pdf). Table 1 p. 10, Table 2 and §8.1 p. 11 read from the scanned copy | PCU factors, capacity comparison |
-| 2 | [Greenshields, Bibbins, Channing, Miller (1935), *A study of traffic capacity*, Proc. HRB 14(1):448–477 (TRID record)](https://trid.trb.org/View/120649) | Speed–flow curve |
+| 2 | [Greenshields (1935), *A study of traffic capacity*, Proc. HRB 14(1):448–477 (PDF, archived copy of TRB's file)](https://web.archive.org/web/2026/https://onlinepubs.trb.org/Onlinepubs/hrbproceedings/14/14P1-023.pdf) | Speed–flow curve |
 | 3 | [TomTom — Vector Flow Tiles](https://docs.tomtom.com/traffic-api/documentation/tomtom-maps/v1/traffic-flow/vector-flow-tiles) | Tile format, tags, extent 4096, URL pattern |
 | 4 | [TomTom — Flow Segment Data](https://docs.tomtom.com/traffic-api/documentation/tomtom-maps/v1/traffic-flow/flow-segment-data) | Click-point speed, free-flow speed, confidence |
 | 5 | [TomTom pricing](https://docs.tomtom.com/pricing) | Free monthly allowances |

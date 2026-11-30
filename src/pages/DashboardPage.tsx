@@ -1,8 +1,13 @@
 import type { SetState } from '../App';
-import JunctionMap from '../components/JunctionMap';
+import { CITIES } from '../data/cities';
+import { CityGridMap, JunctionRanking, useCityGrid } from '../components/CityGrid';
+import { species as SPECIES } from '../data/emissionData';
 import type { AppState, View } from '../model/buildView';
 
 export default function DashboardPage({ state, setState, v }: { state: AppState; setState: SetState; v: View }) {
+  const grid = useCityGrid(state, v);
+  const gridJ = grid.junctions.find(j => j.id === grid.selectedJ);
+  const openGis = (e: React.MouseEvent) => { e.preventDefault(); setState({ nav: 'gis' }); };
   const sortColor = (k: string) => state.matrixSort === k ? 'var(--color-text)' : 'var(--color-neutral-600)';
 
   return (
@@ -168,79 +173,41 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
           <p className="foot-note" style={{ marginTop: 'auto' }}>{v.apportionRead}</p>
         </div>
 
-        {/* Cell Geography (Map) */}
+        {/* City grid, as on the QGIS map page */}
         <div className="blueprint panel" style={{ padding: 0, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{ padding: 'var(--space-6) var(--space-6) var(--space-4)' }}>
-            <h4 className="h4">Cell geography — emission map of city</h4>
+            <h4 className="h4">City emission grid — QGIS map</h4>
             <div className="meta" style={{ marginTop: 4 }}>
-              Selected cell: <strong>{v.selectedName}</strong>
+              {gridJ ? <>Selected junction: <strong>{gridJ.name}</strong></> : `Roads and tracked junctions gridded over ${CITIES[state.city].name} · click a junction`}
             </div>
           </div>
-          <div style={{ flex: '1 1 auto', minHeight: 320, overflow: 'hidden', position: 'relative', borderTop: '1px solid var(--color-rule)', borderBottom: '1px solid var(--color-rule)' }}>
-            <JunctionMap species={state.species} selected={state.selected} onSelect={id => setState({ selected: id })} />
+          <div style={{ flex: '1 1 auto', minHeight: 420, overflow: 'hidden', position: 'relative', borderTop: '1px solid var(--color-rule)', borderBottom: '1px solid var(--color-rule)' }}>
+            <CityGridMap g={grid} species={state.species} />
           </div>
           <div className="meta pretty" style={{ padding: 'var(--space-3) var(--space-6) var(--space-4)' }}>
-            Shading follows the baseline run. For the city-wide road and junction grid, open{' '}
-            <a href="#" onClick={e => { e.preventDefault(); setState({ nav: 'gis' }); }}>
-              QGIS map
-            </a>.
+            Uses the grid settings from the QGIS map. To change cell size, spread or layers, or to inspect a cell, open the{' '}
+            <a href="#/gis" onClick={openGis}>QGIS map</a>.
           </div>
         </div>
       </div>
 
       {/* Row 2: Hotspot ranking (Left) & Gridded Inventory (Right) */}
       <div className="dashboard-sub-grid">
-        {/* Hotspot Ranking */}
+        {/* Junction ranking, from the same run as the map */}
         <div className="blueprint panel" style={{ display: 'flex', flexDirection: 'column' }}>
           <div className="panel-head">
             <div>
-              <h4>Hotspot ranking</h4>
-              <div className="meta" style={{ marginTop: 2 }}>{v.speciesLabel} by cell · click to select</div>
-            </div>
-          </div>
-
-          <div className="table-scroll-wrap" style={{ flex: 1 }}>
-            <div className="table-scroll-inner-hotspot">
-              <div style={{ display: 'grid', gridTemplateColumns: '16px 1fr 84px 62px 74px', gap: 'var(--space-3)', paddingBottom: 6, borderBottom: '1px solid var(--color-divider)' }}>
-                <div />
-                <div className="th">Cell</div>
-                <div className="th r">{v.unitLabel}</div>
-                <div className="th r">Share</div>
-                <div className="th r">g/veh-km</div>
+              <h4>Junction ranking</h4>
+              <div className="meta" style={{ marginTop: 2 }}>
+                {SPECIES.find(x => x.key === state.species)!.label} · load in each junction's cell · click to fly there
               </div>
-
-              {v.hotspots.map(h => (
-                <div
-                  key={h.id}
-                  onClick={h.pick}
-                  className="rule-row"
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '16px 1fr 84px 62px 74px',
-                    gap: 'var(--space-3)',
-                    alignItems: 'center',
-                    padding: '8px 4px',
-                    cursor: 'pointer',
-                    background: h.selected ? 'var(--color-active)' : 'transparent',
-                    borderRadius: 4,
-                    transition: 'background .12s ease'
-                  }}
-                >
-                  <span style={{ width: 12, height: 12, borderRadius: 2, background: h.color }} />
-                  <div style={{ minWidth: 0 }}>
-                    <div style={{ font: '500 14px/1.2 var(--font-body)' }}>{h.name}</div>
-                    <div className="small" style={{ marginTop: 2 }}>{h.meta}</div>
-                  </div>
-                  <div className="r hd" style={{ fontSize: 14 }}>{h.valueLabel}</div>
-                  <div className="r" style={{ fontSize: 13, color: 'var(--color-neutral-700)' }}>{h.shareLabel}</div>
-                  <div className="r" style={{ fontSize: 13, color: 'var(--color-neutral-700)' }}>{h.intensityLabel}</div>
-                </div>
-              ))}
             </div>
           </div>
+
+          <JunctionRanking g={grid} />
 
           <p className="foot-note" style={{ marginTop: 'auto' }}>
-            Cell shares come from the PM2.5 distribution tilted by each cell's heavy-vehicle fraction, so freight-heavy cells carry more NOx and black carbon.
+            Same run as the QGIS map. Share is the junction cell's part of the whole grid.
           </p>
         </div>
 
@@ -253,8 +220,8 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
             </div>
           </div>
 
-          <div className="heatmap-scroll-wrap" style={{ flex: 1, display: 'flex' }}>
-            <div className="heatmap-inner" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+          <div className="heatmap-scroll-wrap">
+            <div className="heatmap-inner">
               <div style={{ display: 'grid', gridTemplateColumns: '124px 1fr', gap: 'var(--space-3)', alignItems: 'center', marginBottom: 4 }}>
                 <div />
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(24, 1fr)', gap: 1.5 }}>
@@ -275,17 +242,16 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
                 </div>
               </div>
 
+              <div className="dash-heat-rows">
               {v.heatRows.map(r => (
                 <div
                   key={r.id}
+                  className="dash-heat-row"
                   style={{
                     display: 'grid',
                     gridTemplateColumns: '124px 1fr',
                     gap: 'var(--space-3)',
-                    alignItems: 'stretch',
-                    flex: '1 1 0',
-                    minHeight: 24,
-                    marginTop: 3
+                    alignItems: 'stretch'
                   }}
                 >
                   <div
@@ -320,6 +286,7 @@ export default function DashboardPage({ state, setState, v }: { state: AppState;
                   </div>
                 </div>
               ))}
+              </div>
             </div>
           </div>
 

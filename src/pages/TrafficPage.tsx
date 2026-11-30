@@ -1,9 +1,10 @@
-/* Traffic emission by road type — live TomTom traffic over Bengaluru, on the
+/* Traffic emission by road type — live TomTom traffic over the selected city, on the
    same grid as the QGIS map. Bottom-up: each cell's emission is the
    vehicle-km of each type on its own road segments × that type's emission
    factor; an area (the whole grid or a drawn box) adds its cells up, and the
    split across national highways, state and district highways and other
    roads is read off the same traffic. */
+import { CITIES, type CityId } from '../data/cities';
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { SetState } from '../App';
 import Slider from '../components/Slider';
@@ -12,8 +13,9 @@ import { classes, species as SPECIES, type ClassKey, type SpeciesKey } from '../
 import { CATPALETTE, type AppState, type View } from '../model/buildView';
 import { fleet, fleetEF, NO_LEVERS } from '../model/inventory';
 import { CELL_SIZES, CLASS_KEYS, DOMAIN_MAX_KM, DOMAIN_MIN_KM, RAMP_STOPS, ROAD_SPLIT } from '../gis/params';
-import { MapController, type HoverInfo } from '../gis/mapController';
-import { gridBounds, gridGeom, PRJ_WKT, PROJ4, toXY } from '../gis/projection';
+import { MapController, type HoverInfo, type OverlaySource } from '../gis/mapController';
+import { MAPBOX_TRAFFIC_COLOR } from '../gis/mapboxTraffic';
+import { gridBounds, gridGeom, prjWkt, proj4, toXY } from '../gis/projection';
 import { download, fmtChange, fmtG, fmtInt, fmtPct, toAsc } from '../gis/format';
 import type { Area, Metric, RoadInfo, SourceStat, TrafficInspect, TrafficParams, TrafficResult, Vehicle } from '../traffic/engine';
 import { fetchFlowSegment, rasterFlowUrl, tilesFor, type FlowSegment } from '../traffic/tomtom';
@@ -40,8 +42,10 @@ const DEFAULTS: Settings = {
   source: 'tomtom', weights: { tomtom: 1, here: 1, mapbox: 1, google: 1 }
 };
 
-/* Survives leaving the page and coming back. */
+/* Survives leaving the page and coming back. A drawn area belongs to its
+   city, so it is dropped when the city changes. */
 let saved: Settings = DEFAULTS;
+let savedCity: CityId | null = null;
 
 interface LoadInfo { tiles: number; sources: SourceLoad[] }
 interface SegState { loading: boolean; error: string; seg: FlowSegment | null }
@@ -81,8 +85,9 @@ function areaCells(b: Bounds | null, domainKm: number, cellM: number): Area | nu
 }
 
 export default function TrafficPage({ state, setState, v }: { state: AppState; setState: SetState; v: View }) {
-  const [s, setS] = useState<Settings>(saved);
-  const set = (patch: Partial<Settings>) => setS(prev => (saved = { ...prev, ...patch }));
+  const city = CITIES[state.city];
+  const [s, setS] = useState<Settings>(() => savedCity === null || savedCity === state.city ? saved : { ...saved, area: null });
+  const set = (patch: Partial<Settings>) => setS(prev => { savedCity = state.city; return (saved = { ...prev, ...patch }); });
 
   const [keys, setKeys] = useState(initialKeys);
   /* TomTom's own key: the traffic lines on the map and the clicked-point speed. */
@@ -91,6 +96,8 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
   const need = neededSources(s.source, keys);
   const needKey = need.map(id => id + '=' + keys[id]).join('|');
   const chosenKeyMissing = s.source !== 'aggregated' && !keys[s.source];
+  /* Traffic lines on the map: Mapbox's when it is the chosen source, else TomTom's, else Mapbox's. */
+  const lineSource: 'tomtom' | 'mapbox' | null = s.source === 'mapbox' && keys.mapbox ? 'mapbox' : key ? 'tomtom' : keys.mapbox ? 'mapbox' : null;
   const mapEl = useRef<HTMLDivElement>(null);
   const ctrl = useRef<MapController | null>(null);
   const worker = useRef<Worker | null>(null);
@@ -195,10 +202,10 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
     loadReq.current += 1;
     setError('');
     setProgress({ done: 0, total: 0 });
-    const roadsUrl = new URL('data/bengaluru-roads.json', new URL(import.meta.env.BASE_URL, window.location.href)).href;
+    const roadsUrl = new URL(city.roadsFile, new URL(import.meta.env.BASE_URL, window.location.href)).href;
     worker.current.postMessage({
       type: 'load', reqId: loadReq.current, need: need.map(id => ({ id, key: keys[id] })), z: s.z, tiles: tileSet.tiles, bounds: tileSet.bounds,
-      refresh: refreshNext.current, roadsUrl
+      refresh: refreshNext.current, roadsUrl, city: city.id
     });
     refreshNext.current = false;
   }, [needKey, tileSet.id, tooMany, refreshSeq]);
@@ -218,8 +225,11 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
   useEffect(() => { ctrl.current?.setVisibility({ roads: false, grid: s.showGrid, junctions: false }); }, [s.showGrid]);
   useEffect(() => { ctrl.current?.setArea(s.area); }, [s.area]);
   useEffect(() => {
-    ctrl.current?.setOverlayTiles(key && s.showFlow ? rasterFlowUrl(key) : null, s.flowOpacity, 'Traffic flow © TomTom');
-  }, [key, s.showFlow, s.flowOpacity]);
+    const src: OverlaySource | null = !s.showFlow || !lineSource ? null
+      : lineSource === 'mapbox' ? { kind: 'mapbox-traffic', token: keys.mapbox }
+      : { kind: 'raster', url: rasterFlowUrl(key), attribution: 'Traffic flow © TomTom' };
+    ctrl.current?.setOverlayTiles(src, s.flowOpacity);
+  }, [lineSource, key, keys.mapbox, s.showFlow, s.flowOpacity]);
 
   clickRef.current = (row, col, lat, lng) => {
     selCell.current = [row, col];
@@ -302,9 +312,9 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
       const row = Math.floor(i / n), col = i % n;
       return row >= r0 && row <= r1 && col >= c0 && col <= c1 && (r.fields.length[i] > 0 || r.fields.vehicles[i] > 0) && x >= 0 ? x : -9999;
     });
-    const tag = `bengaluru_${s.metric}${s.metric === 'emission' ? '_' + state.species + '_' + s.vehicle : ''}${sourceTag}_${r.geom.cell}m`;
+    const tag = `${city.slug}_${s.metric}${s.metric === 'emission' ? '_' + state.species + '_' + s.vehicle : ''}${sourceTag}_${r.geom.cell}m`;
     download(tag + '.asc', toAsc(vals, r.geom));
-    download(tag + '.prj', PRJ_WKT);
+    download(tag + '.prj', prjWkt());
   };
   const exportCsv = () => {
     if (!result) return;
@@ -320,7 +330,7 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
       'road_type,vehicle_km_hr,emission_g_hr,share,road_km,emission_g_hr_per_km,longest_roads',
       ...result.groups.map((g, gi) => [SPLIT_GROUPS[gi].name, num(g.vk), num(g.emission), num(g.share), num(g.lenKm), g.lenKm ? num(g.perKm) : '', '"' + g.roads.map(x => x.name).join('; ') + '"'].join(','))
     ];
-    download(`bengaluru_emission_${state.species}_${s.vehicle}${sourceTag}.csv`, out.join('\n') + '\n', 'text/csv');
+    download(`${city.slug}_emission_${state.species}_${s.vehicle}${sourceTag}.csv`, out.join('\n') + '\n', 'text/csv');
   };
 
   return (
@@ -459,8 +469,13 @@ export default function TrafficPage({ state, setState, v }: { state: AppState; s
                 {v.on ? (s.applyLevers ? 'Levers are active: they change the number of vehicles of each type and each type\'s emission factor.' : 'Levers are set but not applied here.') : 'No lever set. One emission factor per vehicle type, from the dashboard.'}
               </p>
 
-              <div className="gis-sub">TomTom layer</div>
-              <Check on={s.showFlow} set={x => set({ showFlow: x })} disabled={!key}>Traffic lines on the map</Check>
+              <div className="gis-sub">Traffic layer{lineSource ? ' · ' + SOURCE[lineSource].label : ''}</div>
+              <Check on={s.showFlow} set={x => set({ showFlow: x })} disabled={!lineSource}>Traffic lines on the map</Check>
+              {s.showFlow && lineSource === 'mapbox' && (
+                <div className="tt-mbx-key small">
+                  {Object.entries(MAPBOX_TRAFFIC_COLOR).map(([k, col]) => <span key={k}><i style={{ background: col }} />{k}</span>)}
+                </div>
+              )}
               {s.showFlow && (
                 <Row label="Line opacity" value={fmtPct(s.flowOpacity)}>
                   <Slider label="Traffic line opacity" value={s.flowOpacity} min={0.2} max={1} step={0.05} onChange={x => set({ flowOpacity: x })} />
@@ -898,7 +913,7 @@ function Method({ speciesLabel, onExportAsc, onExportCsv, ready }: {
         <div>
           <div className="kicker">Take it further</div>
           <p className="meta pretty" style={{ margin: '6px 0 0', maxWidth: 640 }}>
-            The map as drawn (inside the area) as an ESRI ASCII raster + projection for QGIS — cells with no road and no traffic are NODATA — and the two tables as CSV. CRS: <code>{PROJ4}</code>
+            The map as drawn (inside the area) as an ESRI ASCII raster + projection for QGIS — cells with no road and no traffic are NODATA — and the two tables as CSV. CRS: <code>{proj4()}</code>
           </p>
         </div>
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignSelf: 'center' }}>

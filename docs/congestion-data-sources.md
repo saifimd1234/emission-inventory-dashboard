@@ -55,7 +55,7 @@ Put each key in `.env.local` (git-ignored, see `.env.example`) and restart `npm 
 
 **HERE.** Sign up at [platform.here.com](https://platform.here.com) on the free **Base plan**, which asks for a card but bills only above the allowance. Create an *Access Manager → App*, then *Credentials → API Keys → Create API key*. The Traffic API v7 must be in the plan's services.
 
-**Mapbox.** Sign up at [account.mapbox.com](https://account.mapbox.com). The **default public token** (`pk.…`) works. For a deployed site, create a token restricted to your site's URL.
+**Mapbox.** Sign up at [account.mapbox.com](https://account.mapbox.com). The **default public token** (`pk.…`) works. For a deployed site, create a token restricted to your site's URL. With *Mapbox* chosen as the congestion source, the traffic lines on the map come from Mapbox too: its Traffic v1 vector tiles, drawn in the browser in TomTom's flow colours (low green, moderate amber, heavy red, severe dark red). Those display tiles count against the same Mapbox tile allowance as the calculation's. At city zooms Mapbox covers motorways down to secondary roads; smaller streets appear only when you zoom in.
 
 **Google.** In [Google Cloud Console](https://console.cloud.google.com/google/maps-apis), create a project, attach a billing account (needed even for free usage), enable **Routes API**, and create an **API key**. Restrict it to the Routes API and to your site's HTTP referrers. Set a daily quota cap so a bug cannot run up a bill.
 

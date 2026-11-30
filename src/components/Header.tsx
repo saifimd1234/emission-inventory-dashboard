@@ -1,16 +1,19 @@
 import type { SetState } from '../App';
 import { diurnal, species } from '../data/emissionData';
 import type { Unit } from '../model/inventory';
-import { pad, PAGES, type AppState, type View } from '../model/buildView';
+import { cityPatch, pad, pageInfo, type AppState, type View } from '../model/buildView';
+import { CITIES, CITY_IDS, corridorTitle, isCityId, UPCOMING } from '../data/cities';
 
 const UNITS: { k: Unit; label: string }[] = [
   { k: 'hr', label: 'g/hr' }, { k: 'day', label: 'kg/day' }, { k: 'vkt', label: 'g/veh-km' }, { k: 'pct', label: '% share' }
 ];
 
 export default function Header({ state, setState, v }: { state: AppState; setState: SetState; v: View }) {
-  const page = PAGES[state.nav];
+  const page = pageInfo(state.nav, state.city);
+  const india = state.nav === 'india';
+  const safar = state.nav === 'safar';
   const dateValue = state.date || new Date(state.now).toISOString().slice(0, 10);
-  const isGis = state.nav === 'gis' || state.nav === 'traffic';
+  const isGis = state.nav === 'gis' || state.nav === 'traffic' || state.nav === 'india';
 
   return (
     <header className="page-head">
@@ -34,15 +37,25 @@ export default function Header({ state, setState, v }: { state: AppState; setSta
           </div>
         </div>
 
-        <div className="page-head-controls">
+        {!safar && <div className="page-head-controls">
           <label className="head-field">
             <span>City</span>
-            <select className="field-select" value={state.city} onChange={e => setState({ city: e.target.value })}>
-              <option value="orr">Bengaluru · Outer Ring Road</option>
-              <option value="chn" disabled>Chennai (coming soon)</option>
-              <option value="del" disabled>Delhi (coming soon)</option>
+            <select
+              className="field-select"
+              value={india && !state.focus ? '' : state.city}
+              title={corridorTitle(CITIES[state.city])}
+              onChange={e => {
+                const id = e.target.value;
+                if (isCityId(id)) setState({ ...cityPatch(id), ...(india ? { focus: true } : {}) });
+                else if (india) setState({ focus: false });
+              }}
+            >
+              {india && <option value="">All India</option>}
+              {CITY_IDS.map(id => <option key={id} value={id}>{CITIES[id].name} · {CITIES[id].corridor.name}</option>)}
+              {UPCOMING.map(c => <option key={c.name} value={'soon-' + c.name} disabled>{c.name} (coming soon)</option>)}
             </select>
           </label>
+          {!india && <>
           <label className="head-field">
             <span>Date</span>
             <input type="date" className="field-select" value={dateValue} onChange={e => setState({ date: e.target.value })} />
@@ -53,11 +66,13 @@ export default function Header({ state, setState, v }: { state: AppState; setSta
               {diurnal.map((_, i) => <option key={i} value={i}>{pad(i) + ':00 – ' + pad((i + 1) % 24) + ':00'}</option>)}
             </select>
           </label>
-        </div>
+          </>}
+        </div>}
       </div>
 
-      {/* Filter row: pollutant and unit, with what the pollutant is */}
-      <div className="page-head-filters">
+      {/* Filter row: pollutant and unit, with what the pollutant is. The
+          SAFAR page picks its own dataset (PM2.5 or PM10) in its panel. */}
+      {!safar && <div className="page-head-filters">
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3) var(--space-6)', flexWrap: 'wrap', minWidth: 0 }}>
           <div className="filter-group" role="group" aria-label="Pollutant">
             <span>Pollutant</span>
@@ -99,7 +114,7 @@ export default function Header({ state, setState, v }: { state: AppState; setSta
         <div className="meta pretty" style={{ maxWidth: 440 }}>
           {v.speciesNote}
         </div>
-      </div>
+      </div>}
     </header>
   );
 }

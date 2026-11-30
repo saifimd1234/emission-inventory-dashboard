@@ -1,20 +1,25 @@
 import type { SetState } from '../App';
 import { PAGES, type AppState, type NavKey, type View } from '../model/buildView';
+import { CITIES, CITY_IDS, corridorTitle } from '../data/cities';
 
 const GROUPS: { label: string; items: NavKey[] }[] = [
+  { label: 'Overview', items: ['india'] },
   { label: 'Analysis', items: ['dashboard', 'levers'] },
   { label: 'Geospatial', items: ['gis', 'traffic'] },
+  { label: 'Emission inventory', items: ['safar'] },
   { label: 'Constants and assumptions', items: ['ef', 'activity'] }
 ];
 
 /* 16px outline icons, 1.5px stroke, one per destination. */
 const ICONS: Record<NavKey, string> = {
+  india: 'M8 14.5s4.5-4.3 4.5-8a4.5 4.5 0 0 0-9 0c0 3.7 4.5 8 4.5 8zM8 8.2a1.7 1.7 0 1 0 0-3.4 1.7 1.7 0 0 0 0 3.4z',
   dashboard: 'M2.5 2.5h4.5v6h-4.5zM9 2.5h4.5v3.5H9zM9 8h4.5v5.5H9zM2.5 10.5h4.5v3H2.5z',
   levers: 'M3 2v12M8 2v12M13 2v12M1.5 10h3M6.5 5h3M11.5 8.5h3',
   gis: 'M2 2.5h12v11H2zM2 6.2h12M2 9.8h12M6 2.5v11M10 2.5v11',
   traffic: 'M5 14 7 2M11 14 9 2M8 4v1.5M8 7.5v1.5M8 11v1.5',
   ef: 'M3 13.5V2.5M3 13.5h10.5M5.5 11l2.5-3 2 1.5L13 5',
-  activity: 'M2.5 3.5h11M2.5 6.5h11M2.5 9.5h11M2.5 12.5h7'
+  activity: 'M2.5 3.5h11M2.5 6.5h11M2.5 9.5h11M2.5 12.5h7',
+  safar: 'M8 2 14 5 8 8 2 5zM2 8l6 3 6-3M2 11l6 3 6-3'
 };
 
 function NavIcon({ k }: { k: NavKey }) {
@@ -39,7 +44,7 @@ function BrandMark() {
 export default function Sidebar({ state, setState, v }: { state: AppState; setState: SetState; v: View }) {
   const open = state.sidebarOpen;
   const selectNav = (k: NavKey) => {
-    setState({ nav: k, ...(typeof window !== 'undefined' && window.innerWidth <= 768 ? { sidebarOpen: false } : {}) });
+    setState({ nav: k, ...(k === 'india' ? { focus: false } : {}), ...(typeof window !== 'undefined' && window.innerWidth <= 768 ? { sidebarOpen: false } : {}) });
   };
 
   return (
@@ -90,7 +95,13 @@ export default function Sidebar({ state, setState, v }: { state: AppState; setSt
         )}
         {open && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-6)', flex: 1, minHeight: 0 }}>
-            <div className="brand-scope pretty">Bengaluru · Outer Ring Road, Marathahalli to Central Silk Board</div>
+            <div className="brand-scope pretty">
+              {state.nav === 'safar'
+                ? 'SAFAR 2018 · India 10 km, Delhi NCR 400 m'
+                : state.nav === 'india' && !state.focus
+                ? `India · ${CITY_IDS.length} cities modelled`
+                : `${CITIES[state.city].name} · ${corridorTitle(CITIES[state.city])}`}
+            </div>
 
             <nav style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-5)' }}>
               {GROUPS.map(g => (

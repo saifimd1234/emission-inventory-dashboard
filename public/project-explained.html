@@ -1,0 +1,1307 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="Source-grounded professor guide to the Bengaluru emission dashboard: KPIs, map layers, API aggregation, assumptions and tile sizes.">
+<title>How the emission dashboard works · Professor guide</title><style>
+:root{color-scheme:light;--ink:#1b3028;--muted:#52655b;--green:#1d6847;--rule:#d6e0d9;--paper:#fff;--wash:#f2f6f1}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:#f7f8f4;color:var(--ink);font:16px/1.7 system-ui,-apple-system,"Segoe UI",sans-serif}
+a{color:var(--green);text-underline-offset:3px}a:hover{text-decoration-thickness:2px}header{background:#163c2b;color:#fff;padding:48px max(24px,calc((100% - 1160px)/2));border-bottom:5px solid #aac8a0}
+header .eyebrow{letter-spacing:.14em;text-transform:uppercase;font-size:12px;color:#c5dcc8}header h1{font-size:clamp(30px,4vw,47px);line-height:1.15;max-width:850px;margin:16px 0}header p{color:#e0ece0;max-width:790px;margin:12px 0 24px}
+button{font:inherit;border:1px solid #b1c8b6;border-radius:5px;background:#fff;color:#173e2a;padding:9px 15px;cursor:pointer}button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #c48129;outline-offset:3px}.header-actions{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.header-actions a{color:#fff}
+.layout{max-width:1208px;margin:0 auto;display:grid;grid-template-columns:235px minmax(0,1fr);gap:38px;padding:36px 24px 64px}nav{font-size:13px;line-height:1.5}nav h2{font-size:13px;letter-spacing:.09em;text-transform:uppercase;margin:0 0 16px}nav ul{list-style:none;padding:0}nav li{padding:6px 0;border-bottom:1px solid var(--rule)}nav a{text-decoration:none}article{min-width:0;background:var(--paper);padding:30px 36px;box-shadow:0 2px 20px #223d2810;border:1px solid #e2e9e0;border-radius:8px}
+article>h1{font-size:30px;line-height:1.25;margin-top:0}h2{font-size:25px;line-height:1.3;margin:48px 0 20px;padding-top:22px;border-top:2px solid var(--rule);scroll-margin-top:20px}h3{font-size:19px;line-height:1.4;margin:30px 0 12px}p{margin:14px 0}strong{font-weight:650}code{font:13px/1.6 ui-monospace,Consolas,monospace;overflow-wrap:anywhere;color:#334f3d;background:#f1f4ef;padding:2px 4px;border-radius:3px}pre{overflow-x:auto;padding:18px;background:#f1f4ef;border-left:3px solid #8db19a;line-height:1.5}pre code{padding:0;background:none;overflow-wrap:normal}li{padding-left:3px;margin:7px 0}article>ol{padding-left:25px}
+.table-wrap{overflow-x:auto;margin:22px 0}table{border-collapse:collapse;width:100%;font-size:13px;line-height:1.6}th{text-align:left;color:#21442f;background:#eef3ec;font-weight:650}td,th{padding:11px 12px;border-bottom:1px solid var(--rule);vertical-align:top;min-width:80px}td code{font-size:12px}tbody tr:nth-child(even){background:#fafbf8}
+.flow{margin:28px 0;padding:16px 0;border-top:1px solid var(--rule);border-bottom:1px solid var(--rule);break-inside:avoid}.flow figcaption{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.09em;margin-bottom:12px}.flow svg{width:100%;height:auto;display:block}.flow-mobile{display:none}
+.calculator{margin:36px 0;padding:22px;background:#eef4ec;border:1px solid #c8d9c7;border-radius:7px}.calculator h3{margin-top:0}.controls{display:flex;gap:18px;flex-wrap:wrap;margin:20px 0}.controls label{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}select{font:inherit;background:#fff;border:1px solid #91b299;border-radius:4px;padding:8px;max-width:100%}.small{font-size:13px;color:var(--muted)}.calc-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.calc-grid>div{padding-top:12px;border-top:2px solid #a9c2ad}.calc-grid h4{margin:0 0 8px}.calc-grid p{margin:4px 0}.cap-note{font-weight:650;color:#8b421b}.calc-requests{padding-top:16px}footer{max-width:1160px;margin:0 auto 40px;padding:0 24px;color:var(--muted);font-size:13px}
+@media(max-width:1000px){.layout{grid-template-columns:1fr;gap:20px}nav{border-bottom:1px solid var(--rule);padding-bottom:15px}nav ul{display:grid;grid-template-columns:1fr 1fr;gap:2px 25px}article{padding:25px}}@media(max-width:600px){body{font-size:15px}.layout{padding:20px 14px}.layout article{padding:20px 17px}header{padding:30px 22px}nav ul{grid-template-columns:1fr}h2{font-size:22px}.flow-image{display:none}.flow-mobile{display:block;list-style:none;padding:0;margin:0}.flow-mobile li{margin:0;padding:12px;background:#edf4ef;border:1px solid #acc3b4;text-align:center;border-radius:5px}.flow-mobile li+li{margin-top:28px;position:relative}.flow-mobile li+li:before{content:"↓";position:absolute;left:calc(50% - 5px);top:-30px;color:#64756e}.calc-grid{grid-template-columns:1fr}pre{font-size:12px}.table-wrap{margin-right:-4px}}
+@media print{@page{size:A4;margin:15mm}html{scroll-behavior:auto}body{background:#fff;color:#000;font-size:10pt;line-height:1.5}header{background:#fff;color:#173b28;padding:0 0 18px;border-bottom:2px solid #1d6847}header .eyebrow,header p{color:#334f3d}header h1{font-size:28pt}.header-actions,nav,.calculator{display:none!important}.layout{display:block;padding:0;max-width:none}article{border:0;box-shadow:none;padding:0}article>h1{font-size:20pt;margin-top:20px}h2{font-size:17pt;margin-top:26px;break-after:avoid}h3{font-size:13pt;break-after:avoid}p{orphans:3;widows:3}.table-wrap{overflow:visible}table{font-size:8pt}td,th{padding:6px;min-width:0;overflow-wrap:anywhere}tr{break-inside:avoid}thead{display:table-header-group}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:8pt}pre code{font-size:8pt}.flow-image{display:block!important}.flow-mobile{display:none!important}.flow{max-width:145mm;margin:16px auto}.flow svg{max-height:205mm}a{color:#1b4b32}footer{padding:20px 0 0}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+
+.flow-mobile li+li{margin-top:12px}.flow-mobile li+li:before{content:none}
+</style></head>
+<body><header><div class="eyebrow">Bengaluru transport emission inventory</div><h1>From traffic data<br>to emission estimates</h1><p>A complete explanation of the KPI calculations, map layers, assumptions, multi-provider aggregation and the difference between pixels and metres.</p><div class="header-actions"><button type="button" id="print-guide">Print / Save as PDF</button><a href="./">Open dashboard</a><span>Code review · 3 November 2026</span></div></header>
+<div class="layout"><nav aria-label="Guide contents"><h2>Presentation route</h2><div class="toc">
+<ul>
+<li><a href="#1-the-whole-project-three-calculation-paths">1. The whole project: three calculation paths</a></li>
+<li><a href="#2-where-the-map-comes-from-and-what-is-above-what">2. Where the map comes from, and what is above what</a></li>
+<li><a href="#3-the-shared-fleet-model-and-every-dashboard-kpi">3. The shared fleet model and every dashboard KPI</a></li>
+<li><a href="#4-live-traffic-exactly-what-goes-in-and-what-is-inferred">4. Live traffic: exactly what goes in and what is inferred</a></li>
+<li><a href="#5-what-aggregation-means-and-whether-providers-are-equivalent">5. What “aggregation” means, and whether providers are equivalent</a></li>
+<li><a href="#6-road-classification-gridding-and-traffic-kpis">6. Road classification, gridding and traffic KPIs</a></li>
+<li><a href="#7-city-grid-road-sources-junctions-and-spatial-spread">7. City grid: road sources, junctions and spatial spread</a></li>
+<li><a href="#8-256-px-raster-512-px-vector-the-correct-explanation">8. “256 px raster, 512 px vector”: the correct explanation</a></li>
+<li><a href="#9-changing-the-emission-cell-size-what-actually-changes">9. Changing the emission cell size: what actually changes</a></li>
+<li><a href="#10-what-is-constant-variable-fetched-or-assumed">10. What is constant, variable, fetched or assumed</a></li>
+<li><a href="#11-files-workers-refreshes-and-exports">11. Files, workers, refreshes and exports</a></li>
+<li><a href="#12-a-professor-ready-explanation-and-likely-questions">12. A professor-ready explanation and likely questions</a></li>
+<li><a href="#13-what-was-checked-for-this-guide">13. What was checked for this guide</a></li>
+<li><a href="#14-exact-shared-input-tables-for-reference">14. Exact shared input tables for reference</a></li>
+</ul>
+</div>
+</nav><article><h1 id="how-the-emission-inventory-dashboard-works">How the emission inventory dashboard works</h1>
+<p><strong>A presentation guide grounded in the current working-tree code · 3 November 2026</strong></p>
+<p>Start with this sentence: <strong>“The project combines road geometry, traffic activity and fleet emission factors to estimate transport emissions, locates those estimates in a grid, and compares policy scenarios.”</strong> The map is the display; the inventory is the calculation underneath it.</p>
+<p>The project currently demonstrates a method. Counts, fleet composition, capacities and emission factors are marked as placeholders in the source. Provider traffic readings and OSM geometry are real inputs, but that does not make the resulting vehicle counts or emissions measured observations. There is no live camera or Vahan connection implemented.</p>
+<h2 id="1-the-whole-project-three-calculation-paths">1. The whole project: three calculation paths</h2>
+<figure class="flow"><figcaption>Figure 1</figcaption><div class="flow-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 394" role="img" aria-labelledby="title-1"><title id="title-1">Flowchart 1: Shared fleet counts, stage mix, emission factors and scenario levers</title><desc>Shared fleet counts, stage mix, emission factors and scenario levers leads to Dashboard: corridor count x 1.2 km x fleet EF; Shared fleet counts, stage mix, emission factors and scenario levers leads to City grid: assumed road volumes plus junction activity; Shared fleet counts, stage mix, emission factors and scenario levers leads to Traffic grid: provider speed ratio converted to estimated flow; Dashboard: corridor count x 1.2 km x fleet EF leads to Calibrate to stored species total; corridor KPIs and six hotspots; City grid: assumed road volumes plus junction activity leads to Source cells; optional spatial spread; city grid statistics; Traffic grid: provider speed ratio converted to estimated flow leads to Vehicle-km per cell x EF; area and road-type totals</desc><defs><marker id="arrow-1" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64756e" stroke-width="1.5"/></marker></defs><path d="M360.0,88 C360.0,110.5 124.0,110.5 124.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-1)"/><path d="M360.0,88 C360.0,110.5 360.0,110.5 360.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-1)"/><path d="M360.0,88 C360.0,110.5 596.0,110.5 596.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-1)"/><path d="M124.0,228 C124.0,250.5 124.0,250.5 124.0,273" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-1)"/><path d="M360.0,228 C360.0,250.5 360.0,250.5 360.0,273" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-1)"/><path d="M596.0,228 C596.0,250.5 596.0,250.5 596.0,273" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-1)"/><rect x="48.0" y="26" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="62.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Shared fleet counts, stage mix, emission factors and scenario levers</text><rect x="16.0" y="136" width="216.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="124.0" y="165.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Dashboard: corridor</text><text x="124.0" y="187.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">count x 1.2 km x fleet</text><text x="124.0" y="209.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">EF</text><rect x="252.0" y="136" width="216.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="165.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">City grid: assumed road</text><text x="360.0" y="187.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">volumes plus junction</text><text x="360.0" y="209.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">activity</text><rect x="488.0" y="136" width="216.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="596.0" y="165.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Traffic grid: provider</text><text x="596.0" y="187.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">speed ratio converted</text><text x="596.0" y="209.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">to estimated flow</text><rect x="16.0" y="276" width="216.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="124.0" y="305.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Calibrate to stored</text><text x="124.0" y="327.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">species total; corridor</text><text x="124.0" y="349.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">KPIs and six hotspots</text><rect x="252.0" y="276" width="216.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="305.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Source cells; optional</text><text x="360.0" y="327.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">spatial spread; city</text><text x="360.0" y="349.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">grid statistics</text><rect x="488.0" y="276" width="216.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="596.0" y="305.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Vehicle-km per cell x</text><text x="596.0" y="327.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">EF; area and road-type</text><text x="596.0" y="349.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">totals</text></svg></div><ol class="flow-mobile"><li>Shared fleet counts, stage mix, emission factors and scenario levers <strong>→</strong> Dashboard: corridor count x 1.2 km x fleet EF</li><li>Shared fleet counts, stage mix, emission factors and scenario levers <strong>→</strong> City grid: assumed road volumes plus junction activity</li><li>Shared fleet counts, stage mix, emission factors and scenario levers <strong>→</strong> Traffic grid: provider speed ratio converted to estimated flow</li><li>Dashboard: corridor count x 1.2 km x fleet EF <strong>→</strong> Calibrate to stored species total; corridor KPIs and six hotspots</li><li>City grid: assumed road volumes plus junction activity <strong>→</strong> Source cells; optional spatial spread; city grid statistics</li><li>Traffic grid: provider speed ratio converted to estimated flow <strong>→</strong> Vehicle-km per cell x EF; area and road-type totals</li></ol></figure>
+
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>View</th>
+<th>What it answers</th>
+<th>Activity source</th>
+<th>Important distinction</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Dashboard / Control levers</td>
+<td>Which vehicles and engine stages dominate the example corridor?</td>
+<td>Hard-coded six-class counts</td>
+<td>1.2 km assumed exposure length; species-specific calibration</td>
+</tr>
+<tr>
+<td>QGIS map / City emission grid</td>
+<td>Where would assumed road and junction activity place emission load?</td>
+<td>Static OSM network, road-class volumes, 45 junctions</td>
+<td>Independent of live traffic APIs; optional spread retains emission units</td>
+</tr>
+<tr>
+<td>TomTom traffic</td>
+<td>How do provider traffic conditions translate into estimated emissions over an area?</td>
+<td>Chosen traffic snapshot, with a network provider</td>
+<td>Counts inferred from speeds; road-type shares calculated from matching</td>
+</tr>
+<tr>
+<td>Emission factors / Activity data</td>
+<td>What numbers underpin the scenarios?</td>
+<td>Shared code tables</td>
+<td>Displayed daily distance assumptions are not used as the live traffic grid's VKT</td>
+</tr>
+</tbody>
+</table></div>
+<p>Do not compare these totals as if they covered the same geography, time treatment and calibration. The dashboard's six 200 m example cells are geographically separated junction boxes; the assumed 1.2 km is six cell lengths, not a measured Marathahalli–Silk Board route distance.</p>
+<p><strong>Files:</strong> <code>src/App.tsx</code>, <code>src/model/buildView.ts</code>, <code>src/model/inventory.ts</code>, <code>src/gis/engine.ts</code>, <code>src/traffic/engine.ts</code>.</p>
+<h2 id="2-where-the-map-comes-from-and-what-is-above-what">2. Where the map comes from, and what is above what</h2>
+<figure class="flow"><figcaption>Figure 2</figcaption><div class="flow-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 774" role="img" aria-labelledby="title-2"><title id="title-2">Flowchart 2: Bottom: OpenStreetMap PNG basemap; Leaflet tile pane</title><desc>Bottom: OpenStreetMap PNG basemap; Leaflet tile pane leads to 410: calculated emission / chosen metric canvas; 410: calculated emission / chosen metric canvas leads to 420: optional OSM road polylines; 420: optional OSM road polylines leads to 425: optional provider traffic lines; 425: optional provider traffic lines leads to 430: cell outlines; 430: cell outlines leads to 440: domain boundary, selected cell, area box, highlighted road; 440: domain boundary, selected cell, area box, highlighted road leads to Top: junction markers and tooltips</desc><defs><marker id="arrow-2" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64756e" stroke-width="1.5"/></marker></defs><path d="M360.0,88 C360.0,110.5 360.0,110.5 360.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-2)"/><path d="M360.0,198 C360.0,220.5 360.0,220.5 360.0,243" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-2)"/><path d="M360.0,308 C360.0,330.5 360.0,330.5 360.0,353" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-2)"/><path d="M360.0,418 C360.0,440.5 360.0,440.5 360.0,463" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-2)"/><path d="M360.0,528 C360.0,550.5 360.0,550.5 360.0,573" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-2)"/><path d="M360.0,638 C360.0,660.5 360.0,660.5 360.0,683" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-2)"/><rect x="48.0" y="26" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="62.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Bottom: OpenStreetMap PNG basemap; Leaflet tile pane</text><rect x="48.0" y="136" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="172.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">410: calculated emission / chosen metric canvas</text><rect x="48.0" y="246" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="282.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">420: optional OSM road polylines</text><rect x="48.0" y="356" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="392.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">425: optional provider traffic lines</text><rect x="48.0" y="466" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="502.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">430: cell outlines</text><rect x="48.0" y="576" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="612.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">440: domain boundary, selected cell, area box, highlighted road</text><rect x="48.0" y="686" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="722.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Top: junction markers and tooltips</text></svg></div><ol class="flow-mobile"><li>Bottom: OpenStreetMap PNG basemap; Leaflet tile pane <strong>→</strong> 410: calculated emission / chosen metric canvas</li><li>410: calculated emission / chosen metric canvas <strong>→</strong> 420: optional OSM road polylines</li><li>420: optional OSM road polylines <strong>→</strong> 425: optional provider traffic lines</li><li>425: optional provider traffic lines <strong>→</strong> 430: cell outlines</li><li>430: cell outlines <strong>→</strong> 440: domain boundary, selected cell, area box, highlighted road</li><li>440: domain boundary, selected cell, area box, highlighted road <strong>→</strong> Top: junction markers and tooltips</li></ol></figure>
+
+<p>Arrows here mean <strong>draw the next layer above the previous one</strong>, not a mathematical dependency. Transparency blends their colours.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Layer</th>
+<th>Actual implementation</th>
+<th>Does it calculate emission?</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Basemap</td>
+<td><code>https://tile.openstreetmap.org/{z}/{x}/{y}.png</code>; greyscale CSS filter</td>
+<td>No. Geographic context only</td>
+</tr>
+<tr>
+<td>Model grid</td>
+<td>Worker numeric arrays become RGBA colours in a canvas positioned by geographic bounds</td>
+<td>Yes, the numbers underneath are model results; colouring itself adds no emission</td>
+</tr>
+<tr>
+<td>Road lines</td>
+<td>OSM file drawn as canvas polylines</td>
+<td>Drawing is visual. The same file separately contributes geometry to the engines</td>
+</tr>
+<tr>
+<td>Traffic lines</td>
+<td>TomTom PNG raster overlay or Mapbox PBF decoded into canvas lines</td>
+<td>Visual layer is independent of the computation snapshot</td>
+</tr>
+<tr>
+<td>Outlines / frame / selection</td>
+<td>Canvas lines and Leaflet rectangles / polylines</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Junction markers</td>
+<td>Leaflet markers on the city grid</td>
+<td>Icons are visual; the separate junction-source switch controls their model term</td>
+</tr>
+</tbody>
+</table></div>
+<p>On the <strong>city page</strong>, road lines, junction icons and cell outlines are visible by default. Its model switches “Road sources” / “Junction sources” affect calculations; “Road lines” / “Junction icons” affect visibility only. On the <strong>traffic page</strong>, road and junction drawings are disabled; grid, optional traffic lines and selection remain.</p>
+<p>The <strong>dashboard inset</strong> has a different stack: OSM tiles → dashed line connecting six junction locations → approximate 200 m rectangles → labels. It always shades the baseline species total. Scenario changes update dashboard totals and hotspot tables, but do not pass into this inset component.</p>
+<p><strong>Alignment:</strong> Leaflet displays a Web Mercator map (EPSG:3857). Computation uses a local Equidistant Cylindrical grid centred at 12.9716° N, 77.5946° E. Roads are projected into metres, model cells are calculated there, and corners are converted back to latitude/longitude for the overlay. Square metres belong to the projected coordinate system; this spherical local approximation is not a survey-grade ground-distance calculation. The canvas is stretched across its bounds, so this is not a general raster-reprojection engine.</p>
+<p><strong>Files:</strong> <code>src/gis/mapController.ts</code> (pane order, basemap, canvas), <code>src/gis/mapboxTraffic.ts</code> (vector overlay painting), <code>src/components/JunctionMap.tsx</code> (dashboard inset), <code>src/gis/projection.ts</code>.</p>
+<h2 id="3-the-shared-fleet-model-and-every-dashboard-kpi">3. The shared fleet model and every dashboard KPI</h2>
+<figure class="flow"><figcaption>Figure 3</figcaption><div class="flow-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 664" role="img" aria-labelledby="title-3"><title id="title-3">Flowchart 3: Six class counts and five-stage fleet fractions</title><desc>Six class counts and five-stage fleet fractions leads to Apply volume changes, fleet levers and engine conversions; Apply volume changes, fleet levers and engine conversions leads to Fleet EF = sum of stage fraction x BS-IV EF x stage multiplier; Fleet EF = sum of stage fraction x BS-IV EF x stage multiplier leads to Raw corridor emission = sum of class count x 1.2 km x fleet EF; Raw corridor emission = sum of class count x 1.2 km x fleet EF leads to Multiply by fixed baseline calibration for selected pollutant; Multiply by fixed baseline calibration for selected pollutant leads to KPIs, source shares, stage burdens, hotspot allocation and scenarios</desc><defs><marker id="arrow-3" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64756e" stroke-width="1.5"/></marker></defs><path d="M360.0,88 C360.0,110.5 360.0,110.5 360.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-3)"/><path d="M360.0,198 C360.0,220.5 360.0,220.5 360.0,243" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-3)"/><path d="M360.0,308 C360.0,330.5 360.0,330.5 360.0,353" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-3)"/><path d="M360.0,418 C360.0,440.5 360.0,440.5 360.0,463" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-3)"/><path d="M360.0,528 C360.0,550.5 360.0,550.5 360.0,573" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-3)"/><rect x="48.0" y="26" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="62.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Six class counts and five-stage fleet fractions</text><rect x="48.0" y="136" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="172.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Apply volume changes, fleet levers and engine conversions</text><rect x="48.0" y="246" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="282.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Fleet EF = sum of stage fraction x BS-IV EF x stage multiplier</text><rect x="48.0" y="356" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="392.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Raw corridor emission = sum of class count x 1.2 km x fleet EF</text><rect x="48.0" y="466" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="502.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Multiply by fixed baseline calibration for selected pollutant</text><rect x="48.0" y="576" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="612.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">KPIs, source shares, stage burdens, hotspot allocation and scenarios</text></svg></div><ol class="flow-mobile"><li>Six class counts and five-stage fleet fractions <strong>→</strong> Apply volume changes, fleet levers and engine conversions</li><li>Apply volume changes, fleet levers and engine conversions <strong>→</strong> Fleet EF = sum of stage fraction x BS-IV EF x stage multiplier</li><li>Fleet EF = sum of stage fraction x BS-IV EF x stage multiplier <strong>→</strong> Raw corridor emission = sum of class count x 1.2 km x fleet EF</li><li>Raw corridor emission = sum of class count x 1.2 km x fleet EF <strong>→</strong> Multiply by fixed baseline calibration for selected pollutant</li><li>Multiply by fixed baseline calibration for selected pollutant <strong>→</strong> KPIs, source shares, stage burdens, hotspot allocation and scenarios</li></ol></figure>
+
+<p><strong>Class order:</strong> two-wheeler (2W), car, three-wheeler (3W), light commercial vehicle (LCV), bus, heavy commercial vehicle (HCV). <strong>Stages:</strong> Pre-BS-IV, BS-IV, BS-VI, CNG, electric. These are model buckets combining emission standard and fuel; they are not an exhaustive vehicle technology taxonomy. Pollutants: PM2.5, PM10, NOx, CO, VOC, BC, OC, SO2. CO₂ is not implemented.</p>
+<p>For class <code>c</code>, stage <code>s</code>, pollutant <code>p</code>:</p>
+<pre><code class="language-text">EF[c,p] = Σs mix[c,s] × referenceEF[c,p] × stageMultiplier[s,p]       g/veh-km
+rawEmission[c,s,p] = count[c] × mix[c,s] × 1.2 × referenceEF × multiplier
+cal[p] = storedBaselineTotal[p] / rawBaselineEmission[p]
+displayedEmission[p] = scenarioRawEmission[p] × cal[p]               g/hr
+</code></pre>
+<p><code>cal</code> is derived from the no-lever baseline and remains the same for the scenario. This preserves relative scenario changes. The stored baseline totals are illustrative targets, not a measured or published inventory established by this repository. The city's two grid engines use fleet EF without this corridor calibration.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Dashboard KPI / output</th>
+<th>Exact meaning and calculation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Corridor total</td>
+<td>Sum of class × stage emission, multiplied by <code>cal</code></td>
+</tr>
+<tr>
+<td>Total number of vehicles</td>
+<td>Sum of scenario class counts, in veh/hr; baseline <strong>53,650</strong></td>
+</tr>
+<tr>
+<td>Largest contributor</td>
+<td>Class with maximum emission; shows its emission share and vehicle-count share</td>
+</tr>
+<tr>
+<td>Selected stage burden</td>
+<td><code>100 × stage emission / total emission</code>; subtitle compares <code>100 × stage vehicles / all vehicles</code></td>
+</tr>
+<tr>
+<td>Number share</td>
+<td>Class count divided by all class counts</td>
+</tr>
+<tr>
+<td>Emission share</td>
+<td>Class or stage mass divided by the selected pollutant total</td>
+</tr>
+<tr>
+<td>Scenario change</td>
+<td><code>100 × (scenario − baseline) / baseline</code></td>
+</tr>
+<tr>
+<td>Lever saving “alone”</td>
+<td>Baseline minus a run with only that one global lever; combined saving is a separate full run</td>
+</tr>
+<tr>
+<td>Hotspot allocation</td>
+<td>Normalised fixed PM2.5 junction weight, tilted by heavy-vehicle share for other pollutants, multiplied by current corridor total</td>
+</tr>
+<tr>
+<td>Hotspot intensity</td>
+<td>Allocated junction emission divided by <code>junction baseline veh/hr × 0.2 km</code>; its denominator does not change with scenario counts</td>
+</tr>
+</tbody>
+</table></div>
+<p>Hotspot weighting is <code>a[j,p] = (storedPM25[j]/sumStoredPM25) × max(.25, 1 + tilt[p]×(heavy[j]−meanHeavy))</code>, then normalised across six junctions. <code>tilt</code> is NOx 3.2, BC 3, PM10 1.4, SO2 1.1, CO −2.4, VOC −2.6, PM2.5/OC 0. It is a heuristic spatial allocation, not a per-junction API emission estimate. A uniform scenario scales these existing weights rather than modelling junction-specific behavior.</p>
+<p><strong>Worked PM2.5 baseline.</strong> The six counts are 26,800 / 19,400 / 3,600 / 2,050 / 1,080 / 720 veh/hr. Computed fleet EFs are 0.0271024 / 0.0191136 / 0.0362592 / 0.217512 / 0.343536 / 0.543648 g/veh-km. The raw corridor sum is <strong>2,923.231584 g/hr</strong>; <code>cal = 548 / 2923.231584 = 0.1874637654</code>, so the displayed total is <strong>548 g/hr</strong>.</p>
+<p>Example for 2W: <code>0.026 × (0.21×2.6 + 0.44×1 + 0.34×0.16 + 0.01×0.20) = 0.0271024 g/veh-km</code>. Its raw contribution is <code>26,800 × 1.2 × 0.0271024 = 871.613184 g/hr</code> before corridor calibration.</p>
+<h3 id="time-units-and-the-six-cell-heatmap">Time, units and the six-cell heatmap</h3>
+<p>The dashboard hourly total does <strong>not</strong> multiply its count model by the selected hour's diurnal index. Changing the hour changes the relative daily extrapolation and heatmap, not the baseline 548 g/hr target. With diurnal index <code>d[h]</code>:</p>
+<pre><code class="language-text">daily mass = hourly mass × Σ24h d[h] / d[selectedHour]
+g/veh-km = calibrated hourly mass / Σ(count × 1.2 km)
+share = 100 × part mass / total mass
+heatmap[j,h] = allocated junction mass[j] × d[h] / d[selectedHour]
+</code></pre>
+<p>Daily totals are assumed profiles, not sums of 24 observed API snapshots. The date picker stores a date but does not retrieve historical traffic or a different inventory. Hour comes from a browser-local clock unless overridden. The city model uses <code>d[h]/100</code>; the traffic model instead uses its fetched snapshot and ignores the header hour/date for computation.</p>
+<p><strong>Current display issue:</strong> the dashboard formatter can turn grams into kilograms/tonnes while the KPI card still prints a generic <code>g/hr</code> or <code>kg/day</code> unit. For example baseline NOx is internally 24,600 g/hr, but the headline formatting can produce <code>25 g/hr</code> instead of a correctly paired 25 kg/hr label. Use formulas, table units and exports when presenting; this guide documents rather than changes that UI behavior.</p>
+<p><strong>Files:</strong> <code>src/data/emissionData.ts</code>, <code>src/data/inventoryData.ts</code>, <code>src/model/inventory.ts</code> (<code>fleet</code>, <code>emit</code>, <code>fleetEF</code>, <code>conv</code>), <code>src/model/buildView.ts</code> (<code>buildView</code>, <code>kpis</code>, hotspots, heatmap).</p>
+<h2 id="4-live-traffic-exactly-what-goes-in-and-what-is-inferred">4. Live traffic: exactly what goes in and what is inferred</h2>
+<figure class="flow"><figcaption>Figure 4</figcaption><div class="flow-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 884" role="img" aria-labelledby="title-4"><title id="title-4">Flowchart 4: Grid footprint and API detail zoom</title><desc>Grid footprint and API detail zoom leads to Fetch provider snapshot; decode vector geometry / response shapes; Fetch provider snapshot; decode vector geometry / response shapes leads to Clip tile buffers; project segments into local metres; Clip tile buffers; project segments into local metres leads to Normalise congestion to speed ratio; optional multi-source adjustment; Normalise congestion to speed ratio; optional multi-source adjustment leads to Assumed lanes, capacity, PCU and class mix produce estimated flow; Assumed lanes, capacity, PCU and class mix produce estimated flow leads to Sample segment length into cells; flow x length gives vehicle-km/hr; Sample segment length into cells; flow x length gives vehicle-km/hr leads to Cell emission = sum of class vehicle-km/hr x fleet EF; Cell emission = sum of class vehicle-km/hr x fleet EF leads to Sum selected cells into class, road-type and area totals</desc><defs><marker id="arrow-4" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64756e" stroke-width="1.5"/></marker></defs><path d="M360.0,88 C360.0,110.5 360.0,110.5 360.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-4)"/><path d="M360.0,198 C360.0,220.5 360.0,220.5 360.0,243" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-4)"/><path d="M360.0,308 C360.0,330.5 360.0,330.5 360.0,353" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-4)"/><path d="M360.0,418 C360.0,440.5 360.0,440.5 360.0,463" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-4)"/><path d="M360.0,528 C360.0,550.5 360.0,550.5 360.0,573" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-4)"/><path d="M360.0,638 C360.0,660.5 360.0,660.5 360.0,683" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-4)"/><path d="M360.0,748 C360.0,770.5 360.0,770.5 360.0,793" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-4)"/><rect x="48.0" y="26" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="62.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Grid footprint and API detail zoom</text><rect x="48.0" y="136" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="172.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Fetch provider snapshot; decode vector geometry / response shapes</text><rect x="48.0" y="246" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="282.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Clip tile buffers; project segments into local metres</text><rect x="48.0" y="356" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="392.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Normalise congestion to speed ratio; optional multi-source adjustment</text><rect x="48.0" y="466" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="502.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Assumed lanes, capacity, PCU and class mix produce estimated flow</text><rect x="48.0" y="576" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="612.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Sample segment length into cells; flow x length gives vehicle-km/hr</text><rect x="48.0" y="686" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="722.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Cell emission = sum of class vehicle-km/hr x fleet EF</text><rect x="48.0" y="796" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="832.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Sum selected cells into class, road-type and area totals</text></svg></div><ol class="flow-mobile"><li>Grid footprint and API detail zoom <strong>→</strong> Fetch provider snapshot; decode vector geometry / response shapes</li><li>Fetch provider snapshot; decode vector geometry / response shapes <strong>→</strong> Clip tile buffers; project segments into local metres</li><li>Clip tile buffers; project segments into local metres <strong>→</strong> Normalise congestion to speed ratio; optional multi-source adjustment</li><li>Normalise congestion to speed ratio; optional multi-source adjustment <strong>→</strong> Assumed lanes, capacity, PCU and class mix produce estimated flow</li><li>Assumed lanes, capacity, PCU and class mix produce estimated flow <strong>→</strong> Sample segment length into cells; flow x length gives vehicle-km/hr</li><li>Sample segment length into cells; flow x length gives vehicle-km/hr <strong>→</strong> Cell emission = sum of class vehicle-km/hr x fleet EF</li><li>Cell emission = sum of class vehicle-km/hr x fleet EF <strong>→</strong> Sum selected cells into class, road-type and area totals</li></ol></figure>
+
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Provider / request</th>
+<th>Response consumed by this code</th>
+<th>What is assumed or left unused</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>TomTom relative PBF flow</td>
+<td>Line geometry, <code>road_type</code>, relative <code>traffic_level</code>, <code>traffic_road_coverage</code>, <code>road_closure</code></td>
+<td>No count, class mix, lanes or EF supplied by this endpoint</td>
+</tr>
+<tr>
+<td>TomTom absolute PBF flow</td>
+<td>Geometry and <code>traffic_level</code> in km/h; requested with 1 km/h step</td>
+<td>Aggregated into cell mean speed; not exactly joined segment-by-segment to relative features</td>
+</tr>
+<tr>
+<td>HERE v7 <code>/flow</code></td>
+<td><code>location.shape.links.points</code>, link <code>functionalClass</code> if present; <code>currentFlow.speedUncapped</code> else <code>speed</code>, <code>freeFlow</code>, <code>traversability</code></td>
+<td>Speeds converted m/s → km/h; uses capped ratio. <code>jamFactor</code>, <code>confidence</code>, advanced lane data are not used</td>
+</tr>
+<tr>
+<td>Mapbox Traffic v1 PBF</td>
+<td><code>traffic</code> layer geometry, <code>congestion</code>, <code>class</code>, <code>closed</code></td>
+<td>Category → ratio is a project assumption: low .85 / moderate .60 / heavy .35 / severe .15</td>
+</tr>
+<tr>
+<td>Google Routes <code>computeRoutes</code></td>
+<td>Encoded route polyline plus <code>travelAdvisory.speedReadingIntervals</code></td>
+<td>NORMAL .85 / SLOW .50 / TRAFFIC_JAM .20 are project assumptions; all probe segments assigned “Major road”</td>
+</tr>
+<tr>
+<td>TomTom clicked-point JSON</td>
+<td>Current/free-flow speeds and times, FRC, confidence, closure, coordinates</td>
+<td>Diagnostic panel only; this response does not overwrite the gridded calculation</td>
+</tr>
+</tbody>
+</table></div>
+<p>TomTom documents the tile tags and speed semantics; HERE documents its speed units and confidence; Mapbox and Google document congestion categories rather than these numerical ratio mappings. See <a href="https://docs.tomtom.com/traffic-api/documentation/tomtom-maps/v1/traffic-flow/vector-flow-tiles">TomTom vector flow</a>, <a href="https://docs.here.com/traffic-api/docs/flow">HERE flow</a>, <a href="https://docs.mapbox.com/data/tilesets/reference/mapbox-traffic-v1/">Mapbox Traffic v1</a>, and <a href="https://developers.google.com/maps/documentation/routes/traffic_on_polylines">Google traffic-aware polylines</a>.</p>
+<h3 id="speed-flow-vehicle-km-emission">Speed → flow → vehicle-km → emission</h3>
+<p>For each open network segment, let <code>r</code> be its speed ratio, clamped to <strong>0.05–1</strong>. Let capacity per direction be <code>C = assumed lanes × assumed PCU/lane/hr</code>. For the mix row, <code>meanPCU = Σc share[c] × PCU[c]</code>.</p>
+<pre><code class="language-text">φ(r) = 4r(1−r)                    when r ≤ 0.5
+φ(r) = 0.2 + 0.8×4r(1−r)          when r &gt; 0.5
+q = C × φ(r) / meanPCU            estimated vehicles/hr per direction
+VK[c,cell] += q × share[c] × lengthInsideCell[km] × dirs × classScale[c]
+E[cell] = Σc VK[c,cell] × EF[c]    g/hr
+</code></pre>
+<p>This is a Greenshields-shaped speed–flow approximation plus the project's 20% free-flow floor. The code's PCU values are <strong>0.5 / 1 / 1.2 / 1.4 / 2.2 / 2.2</strong>. Their code comment cites IRC:106-1990; do not describe that fixed set or the capacities below as validated for this traffic mix. The existing <code>METHODOLOGY.md</code> contains an earlier PCU-column audit; it is a research lead, not validation performed by this guide.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Network road type</th>
+<th style="text-align: right;">Lanes / direction</th>
+<th style="text-align: right;">PCU / lane / hr</th>
+<th style="text-align: right;">Fallback free-flow km/h</th>
+<th style="text-align: right;">Vehicle-mix row</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Motorway</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">2,000</td>
+<td style="text-align: right;">70</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>International</td>
+<td style="text-align: right;">3</td>
+<td style="text-align: right;">1,800</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td>Major</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">1,800</td>
+<td style="text-align: right;">50</td>
+<td style="text-align: right;">2</td>
+</tr>
+<tr>
+<td>Secondary</td>
+<td style="text-align: right;">1.5</td>
+<td style="text-align: right;">1,500</td>
+<td style="text-align: right;">42</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>Connecting</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1,400</td>
+<td style="text-align: right;">36</td>
+<td style="text-align: right;">3</td>
+</tr>
+<tr>
+<td>Major local</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">800</td>
+<td style="text-align: right;">30</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td>Local</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">500</td>
+<td style="text-align: right;">25</td>
+<td style="text-align: right;">4</td>
+</tr>
+<tr>
+<td>Minor local</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">300</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">4</td>
+</tr>
+</tbody>
+</table></div>
+<p>Unknown road types fall back to Local. No per-road lane inventory is fetched. Mix rows are shared with the city model:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Row</th>
+<th style="text-align: right;">2W</th>
+<th style="text-align: right;">Car</th>
+<th style="text-align: right;">3W</th>
+<th style="text-align: right;">LCV</th>
+<th style="text-align: right;">Bus</th>
+<th style="text-align: right;">HCV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>0</td>
+<td style="text-align: right;">.28</td>
+<td style="text-align: right;">.38</td>
+<td style="text-align: right;">.02</td>
+<td style="text-align: right;">.12</td>
+<td style="text-align: right;">.06</td>
+<td style="text-align: right;">.14</td>
+</tr>
+<tr>
+<td>1</td>
+<td style="text-align: right;">.38</td>
+<td style="text-align: right;">.33</td>
+<td style="text-align: right;">.05</td>
+<td style="text-align: right;">.09</td>
+<td style="text-align: right;">.06</td>
+<td style="text-align: right;">.09</td>
+</tr>
+<tr>
+<td>2</td>
+<td style="text-align: right;">.50</td>
+<td style="text-align: right;">.31</td>
+<td style="text-align: right;">.07</td>
+<td style="text-align: right;">.05</td>
+<td style="text-align: right;">.05</td>
+<td style="text-align: right;">.02</td>
+</tr>
+<tr>
+<td>3</td>
+<td style="text-align: right;">.56</td>
+<td style="text-align: right;">.28</td>
+<td style="text-align: right;">.09</td>
+<td style="text-align: right;">.04</td>
+<td style="text-align: right;">.025</td>
+<td style="text-align: right;">.005</td>
+</tr>
+<tr>
+<td>4</td>
+<td style="text-align: right;">.62</td>
+<td style="text-align: right;">.24</td>
+<td style="text-align: right;">.10</td>
+<td style="text-align: right;">.03</td>
+<td style="text-align: right;">.01</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Illustrative major-road calculation:</strong> at <code>r=.6</code>, <code>φ=.968</code>, <code>C=3600</code>, row-2 <code>meanPCU=.868</code>; <code>q≈4014.75 veh/hr/direction</code>. A 0.2 km, one-direction stretch receives about 802.95 veh-km/hr. Car share .31 yields 248.91 car-km/hr; multiply by car EF .0191136 for <strong>4.76 g/hr of car PM2.5</strong>. Sum all six classes for the segment's total. These are assumed inputs for teaching, not observed counts.</p>
+<p><strong>Why slower traffic need not raise this model's emission:</strong> flow peaks at <code>r=.5</code>. Below .5, a lower ratio reduces estimated throughput; EF remains constant. At <code>r=.6</code>, <code>φ=.968</code>; at <code>r=.7</code>, <code>.872</code>; at <code>.2</code>, <code>.64</code>. The traffic grid has no explicit idling term or speed-dependent EF. It therefore cannot substantiate a general claim that a standstill emits less pollution.</p>
+<p><strong>Direction issue to disclose:</strong> <code>tileSegments</code> currently sets <code>dirs=1</code> for <code>one_side</code> and <code>2</code> otherwise. TomTom documents <code>full</code> as covering a one-way road, so multiplying a full one-way feature by two alongside per-direction lanes may overestimate it. This is an unresolved interpretation requiring a live-feature audit, not an established correction. HERE and Mapbox adapters explicitly use <code>one_side</code>.</p>
+<p><strong>Files:</strong> <code>src/traffic/providers.ts</code>, <code>tomtom.ts</code>, <code>mvt.ts</code>, <code>params.ts</code>, <code>engine.ts</code> (<code>tileSegments</code>, <code>rasteriseTraffic</code>, <code>compute</code>).</p>
+<h2 id="5-what-aggregation-means-and-whether-providers-are-equivalent">5. What “aggregation” means, and whether providers are equivalent</h2>
+<p>There are three different operations: <strong>providers aggregate their underlying observations</strong>, this app <strong>blends provider congestion</strong>, and the grid <strong>sums emission spatially</strong>. None means that an endpoint supplies this app's six-class emission inventory.</p>
+<figure class="flow"><figcaption>Figure 5</figcaption><div class="flow-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 664" role="img" aria-labelledby="title-5"><title id="title-5">Flowchart 5: Loaded TomTom / HERE / Mapbox / Google observations</title><desc>Loaded TomTom / HERE / Mapbox / Google observations leads to Each provider: length-weighted speed ratio on 500 m blocks; Each provider: length-weighted speed ratio on 500 m blocks leads to Blend available block ratios with user weights; Blend available block ratios with user weights leads to Scale existing network segment ratios by blend / network block ratio; Scale existing network segment ratios by blend / network block ratio leads to Re-estimate flow and vehicle-km on that one network; Re-estimate flow and vehicle-km on that one network leads to Recalculate cell emissions and sum selected area</desc><defs><marker id="arrow-5" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64756e" stroke-width="1.5"/></marker></defs><path d="M360.0,88 C360.0,110.5 360.0,110.5 360.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-5)"/><path d="M360.0,198 C360.0,220.5 360.0,220.5 360.0,243" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-5)"/><path d="M360.0,308 C360.0,330.5 360.0,330.5 360.0,353" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-5)"/><path d="M360.0,418 C360.0,440.5 360.0,440.5 360.0,463" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-5)"/><path d="M360.0,528 C360.0,550.5 360.0,550.5 360.0,573" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-5)"/><rect x="48.0" y="26" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="62.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Loaded TomTom / HERE / Mapbox / Google observations</text><rect x="48.0" y="136" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="172.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Each provider: length-weighted speed ratio on 500 m blocks</text><rect x="48.0" y="246" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="282.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Blend available block ratios with user weights</text><rect x="48.0" y="356" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="392.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Scale existing network segment ratios by blend / network block ratio</text><rect x="48.0" y="466" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="502.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Re-estimate flow and vehicle-km on that one network</text><rect x="48.0" y="576" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="612.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Recalculate cell emissions and sum selected area</text></svg></div><ol class="flow-mobile"><li>Loaded TomTom / HERE / Mapbox / Google observations <strong>→</strong> Each provider: length-weighted speed ratio on 500 m blocks</li><li>Each provider: length-weighted speed ratio on 500 m blocks <strong>→</strong> Blend available block ratios with user weights</li><li>Blend available block ratios with user weights <strong>→</strong> Scale existing network segment ratios by blend / network block ratio</li><li>Scale existing network segment ratios by blend / network block ratio <strong>→</strong> Re-estimate flow and vehicle-km on that one network</li><li>Re-estimate flow and vehicle-km on that one network <strong>→</strong> Recalculate cell emissions and sum selected area</li></ol></figure>
+
+<p><strong>Network selection:</strong> first available key in TomTom → HERE → Mapbox order is requested as the network; the engine can fall back to a loaded network with usable segments. Selecting HERE with a TomTom key still usually calculates on TomTom geometry with HERE congestion adjustments. Google alone is insufficient: its routes are samples, not a complete network in this implementation.</p>
+<p>For provider <code>s</code> on block <code>b</code>, segment weight is <code>w=length × dirs</code>. Closed segments are excluded. A source counts as present only with <strong>at least .05 direction-km</strong> in that block.</p>
+<pre><code class="language-text">R[s,b] = Σsegments(w × clampedRatio) / Σsegments(w)
+Rblend[b] = ΣavailableSources(weight[s] × R[s,b]) / ΣavailableSources(weight[s])
+adjust[b] = Rblend[b] / R[network,b]
+adjustedRatio[segment] = clamp(originalRatio × adjust[b], .05, 1)
+</code></pre>
+<p>Within each source, road lengths weight the block ratio. Across sources, configured source weights weight their block ratios; a provider's greater road length does not itself give it greater cross-provider weight. Defaults are one for each source. This is not confidence weighting, deduplication of independent observations, or statistically optimal fusion.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Situation</th>
+<th>Current behavior</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Aggregate mode, provider missing on a block</td>
+<td>Omit it and renormalise the remaining positive weights</td>
+</tr>
+<tr>
+<td>Aggregate mode, no positively weighted observation</td>
+<td>Keep network ratio (adjustment 1)</td>
+</tr>
+<tr>
+<td>Single alternative source missing on a network block</td>
+<td>Apply an area-wide relative factor derived from overlapping network/source blocks; this is imputation</td>
+</tr>
+<tr>
+<td>Selected source not loaded</td>
+<td>Fall back to the network and flag missing</td>
+</tr>
+<tr>
+<td>API key/rate-limit error</td>
+<td>Stop that source's jobs for the load; report errors; usable network fallback may remain</td>
+</tr>
+<tr>
+<td>Google sampling</td>
+<td>Routes between neighbours on an approximately 8 km lattice, eastward and northward; incomplete direction and network coverage</td>
+</tr>
+</tbody>
+</table></div>
+<p>The engine also scales network absolute speeds by the adjustment factor when available; it does not replace them with exact alternative-source speeds at every segment. Relative ratios are clamped after adjustment, whereas adjusted absolute speeds are not similarly capped. Consequently, the two can become inconsistent.</p>
+<p><strong>Coverage shown in the source panel</strong> is the fraction of network direction-km lying in blocks where a provider has enough road data. It is not the percentage of exactly matched road segments or the percentage of vehicles observed. Source statistics describe the full loaded grid, even when emission totals use a smaller drawn area. Previously loaded sources stay in the worker; aggregate computations may include those retained sources, and failures should be checked in the panel.</p>
+<p>Providers are not interchangeable: geometry, network coverage, road classification, update time and category granularity differ. TomTom/HERE offer numerical speed information in these integrations; Mapbox/Google categories require assumed ratios. Probe routes can repeat roads; no dedicated Google overlap-deduplication exists. A 500 m block can contain several roads or a bridge and its street below. Blending does not guarantee a better estimate.</p>
+<p><strong>When can results match?</strong> Selecting the network itself leaves it unchanged. Aggregate with only that source and positive weight gives the same result. Identical overlapping block ratios also give adjustment 1. Different ratios generally change results, but the speed–flow function is nonlinear: emission from a blended ratio is not the mean of independently calculated emissions. If the network provider changes, geometry, capacity mapping and road mix may change too; that is more than a congestion comparison.</p>
+<p><strong>Helpful use:</strong> compare agreement on the same network/footprint and snapshot window; identify missing coverage and disagreement; investigate sensitivity. To claim improved accuracy, first compare with classified traffic counts and calibrate mappings and weights. This run checks algorithm behavior offline; it does not establish which provider is more accurate in Bengaluru or whether all credentials return usable data.</p>
+<p><strong>Displayed traffic lines can differ from calculation source.</strong> The current UI chooses Mapbox lines when Mapbox is selected and keyed; otherwise TomTom when keyed, otherwise Mapbox. HERE/Google/aggregate calculations can therefore have TomTom lines above them. Display tiles also reload with map navigation and can be newer than the cached computation snapshot.</p>
+<p><strong>Files:</strong> <code>src/traffic/sources.ts</code> (<code>networkFor</code>, <code>neededSources</code>), <code>engine.ts</code> (<code>rasteriseBlocks</code>, <code>adjust</code>), <code>trafficWorker.ts</code>, <code>src/pages/TrafficPage.tsx</code> (<code>lineSource</code>, source panel).</p>
+<h2 id="6-road-classification-gridding-and-traffic-kpis">6. Road classification, gridding and traffic KPIs</h2>
+<p>The computation does not distribute the total with fixed <strong>60/20/20</strong> road shares. That is an older method still described in the README. Current road shares are outputs of the traffic activity matched to OSM.</p>
+<p><strong>OSM acquisition:</strong> <code>scripts/fetch-roads.mjs</code> queries Overpass once and saves <code>public/data/bengaluru-roads.json</code>. It requests motorway, trunk, primary, secondary, tertiary and their links over a nominal 60 km square. Residential/service roads are not requested. Geometry is simplified at 6 m tolerance; coordinates are stored as integers in 10⁻⁵ degrees. The present file reports <strong>19,229 ways</strong>, fetched <strong>27 September 2026</strong>. A “way” is a mapped piece, not necessarily an entire named road.</p>
+<p><strong>Two distinct road classifications:</strong> OSM highway class and provider road type select activity assumptions; route <strong>designation</strong> groups reports. This app calls NH/NE refs “Primary”, SH/MDR/ODR refs “Secondary”, and all other mapped refs/names “Tertiary”. Those names do not equal OSM's <code>primary/secondary/tertiary</code> highway tags. A motorway with no NH ref is reported as Other.</p>
+<p>For reporting, each traffic segment matches the closest approximately parallel OSM way within <strong>40 m</strong>. It tries the segment midpoint, then quarter points; <code>|cos(angle)|≥.7</code> rejects near-perpendicular cross streets. No match → <strong>Unmapped</strong>, kept as a separate emission group. Matching is heuristic and does not resolve every overpass or parallel carriageway.</p>
+<p>Segments are sampled at steps no longer than <code>min(cellSize/3, 30 m)</code>. Each step's length belongs to its midpoint cell. Tile buffers are clipped to prevent cross-tile buffer duplication; this is not universal duplicate-road removal. Grid-edge and cell assignments remain approximate.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Traffic output</th>
+<th>Formula / interpretation</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Total emission</td>
+<td><code>Σselected cells Σselected classes VK[c,cell] × EF[c]</code>, g/hr</td>
+</tr>
+<tr>
+<td>Class emission</td>
+<td><code>Σselected cells VK[c,cell] × EF[c]</code></td>
+</tr>
+<tr>
+<td>Vehicles on road</td>
+<td><code>Σcells VK[c,cell] / max(cellSpeed,3 km/h)</code>; inferred instantaneous stock, not unique travellers or veh/hr flow</td>
+</tr>
+<tr>
+<td>VKT per vehicle</td>
+<td><code>class total VK / inferred class N</code>; effective distance travelled in a one-hour interval</td>
+</tr>
+<tr>
+<td>Cell speed</td>
+<td>Absolute-speed direction-length mean if available; otherwise assumed free-flow × ratio mean</td>
+</tr>
+<tr>
+<td>Area speed KPI</td>
+<td>Absolute-speed weighted mean only; currently returns zero when no absolute speeds exist, even if cells use fallback speeds</td>
+</tr>
+<tr>
+<td>Area inferred free flow</td>
+<td>Area mean speed divided by length-weighted mean speed ratio; an aggregate approximation</td>
+</tr>
+<tr>
+<td>Congestion map</td>
+<td><code>1 − Σ(r×w)/Σw</code> for each cell</td>
+</tr>
+<tr>
+<td>Extra travel-time KPI</td>
+<td><code>Σ(w/r)/Σw − 1</code>, shown as a percentage; different from the map's speed-loss percentage</td>
+</tr>
+<tr>
+<td>Congested-road share</td>
+<td>Open direction-km at <code>r≤.5</code> divided by all open direction-km</td>
+</tr>
+<tr>
+<td>Closed distance</td>
+<td>Closed segment direction-km; these segments produce zero activity in this model</td>
+</tr>
+<tr>
+<td>Road-group emission/share</td>
+<td>Sum matched segment activity × EF in each of NH / SH-district / Other / Unmapped; share = group / total</td>
+</tr>
+<tr>
+<td>Emission per road km</td>
+<td>Group emission divided by mapped OSM way length; both carriageways may count; Unmapped has no denominator</td>
+</tr>
+<tr>
+<td>Road-type map</td>
+<td>Group with largest mapped OSM length in each cell; may differ from the group contributing most emission</td>
+</tr>
+<tr>
+<td>Drawn-area total</td>
+<td>Entire cells intersected by box indices, clipped to grid; no fractional-cell polygon clipping</td>
+</tr>
+</tbody>
+</table></div>
+<p>Within floating-point precision, <strong>cell emission sum = selected-class emission sum = all road-group emission sum = total</strong>. Class/road <strong>masses</strong> and vehicle-km can be summed; speeds, ratios, shares, intensity and percentile values need appropriate weights or recomputation. Never sum consecutive segments' veh/hr flows to count unique vehicles. Clicked-road emission includes matched ways sharing the selected route ref, or name for Other roads, within the area; it is not just the clicked pixel.</p>
+<p><strong>Files:</strong> <code>src/traffic/engine.ts</code> (<code>matchWay</code>, <code>sampleSeg</code>, <code>compute</code>, <code>road</code>), <code>src/traffic/params.ts</code> (<code>designation</code>), <code>src/pages/TrafficPage.tsx</code> (<code>areaCells</code>, tables, exports).</p>
+<h2 id="7-city-grid-road-sources-junctions-and-spatial-spread">7. City grid: road sources, junctions and spatial spread</h2>
+<figure class="flow"><figcaption>Figure 6</figcaption><div class="flow-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 672" role="img" aria-labelledby="title-6"><title id="title-6">Flowchart 6: OSM class length x assumed volume x vehicle split x EF x hour factor</title><desc>OSM class length x assumed volume x vehicle split x EF x hour factor leads to Add road and junction source emission to metric cells; Junction count x local split x EF x queue distance x stop-go x hour leads to Add road and junction source emission to metric cells; Add road and junction source emission to metric cells leads to Optional Gaussian spread and manual wind tail; Optional Gaussian spread and manual wind tail leads to Blend 35 percent local source with 65 percent spread by default; Blend 35 percent local source with 65 percent spread by default leads to Calculate raw-grid KPIs; Calculate raw-grid KPIs leads to Optional display smoothing, colour ramp and Leaflet canvas</desc><defs><marker id="arrow-6" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64756e" stroke-width="1.5"/></marker></defs><path d="M183.0,96 C183.0,118.5 360.0,118.5 360.0,141" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-6)"/><path d="M537.0,96 C537.0,118.5 360.0,118.5 360.0,141" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-6)"/><path d="M360.0,206 C360.0,228.5 360.0,228.5 360.0,251" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-6)"/><path d="M360.0,316 C360.0,338.5 360.0,338.5 360.0,361" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-6)"/><path d="M360.0,426 C360.0,448.5 360.0,448.5 360.0,471" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-6)"/><path d="M360.0,536 C360.0,558.5 360.0,558.5 360.0,581" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-6)"/><rect x="16.0" y="26" width="334.0" height="70" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="183.0" y="55.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">OSM class length x assumed volume x</text><text x="183.0" y="77.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">vehicle split x EF x hour factor</text><rect x="370.0" y="26" width="334.0" height="70" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="537.0" y="55.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Junction count x local split x EF x</text><text x="537.0" y="77.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">queue distance x stop-go x hour</text><rect x="48.0" y="144" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="180.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Add road and junction source emission to metric cells</text><rect x="48.0" y="254" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="290.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Optional Gaussian spread and manual wind tail</text><rect x="48.0" y="364" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="400.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Blend 35 percent local source with 65 percent spread by default</text><rect x="48.0" y="474" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="510.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Calculate raw-grid KPIs</text><rect x="48.0" y="584" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="620.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Optional display smoothing, colour ramp and Leaflet canvas</text></svg></div><ol class="flow-mobile"><li>OSM class length x assumed volume x vehicle split x EF x hour factor <strong>→</strong> Add road and junction source emission to metric cells</li><li>Junction count x local split x EF x queue distance x stop-go x hour <strong>→</strong> Add road and junction source emission to metric cells</li><li>Add road and junction source emission to metric cells <strong>→</strong> Optional Gaussian spread and manual wind tail</li><li>Optional Gaussian spread and manual wind tail <strong>→</strong> Blend 35 percent local source with 65 percent spread by default</li><li>Blend 35 percent local source with 65 percent spread by default <strong>→</strong> Calculate raw-grid KPIs</li><li>Calculate raw-grid KPIs <strong>→</strong> Optional display smoothing, colour ramp and Leaflet canvas</li></ol></figure>
+
+<pre><code class="language-text">road(cell) = Σroad,class effectiveLength × peakVolume × classShare × EF × classScale × h
+effectiveLength = sampled km × linkFactor × oneWayFactor × junctionInfluence
+junctionInfluence = 1 + .6 × Σj (junctionVehicles/8000) × exp(−distance²/(2×1000²))
+junction(j) = Vj × .35 km × stopGo[p] × congestion × h × Σclass(splitj × EF × classScale)
+source = road cells + junction emission spread near the junction
+h = diurnal[selectedHour] / 100
+</code></pre>
+<p>Peak road-class volumes: <strong>7,000 / 5,200 / 3,400 / 1,900 / 850 veh/hr</strong> for motorway → tertiary. One-way ways receive factor .5; links receive .35. These are assumptions on activity, not measured lengths. The city engine's reported inspector “road km” is based on these weighted lengths and junction influence, so it is not a pure physical network length.</p>
+<p>The 45 junctions come from <code>public/data/junctions.json</code>. Each snaps to an arterial within 250 m, otherwise any mapped road within 400 m, otherwise stays at its original coordinates. Bus/HCV shares are tilted by the junction's heavy fraction relative to .0335; LCV tilts by its square root, light categories are rescaled to fill the remaining share. Queue emission is splatted with a Gaussian <strong>σ=120 m</strong>, truncated at about three σ; at sufficiently coarse resolution (<code>120/cellSize &lt; .35</code>) it goes directly into one cell. Junction gain and the additional stop-go source are two different heuristics and require calibration to avoid overstating junction activity.</p>
+<p>Stop-go multipliers, in pollutant order PM2.5 / PM10 / NOx / CO / VOC / BC / OC / SO2: <strong>2.4 / 2.8 / 2 / 3.2 / 3.5 / 2.6 / 2.4 / 1.7</strong>. Congestion slider affects the junction term, not every road's EF or volume.</p>
+<p>For the “Dispersed” layer:</p>
+<pre><code class="language-text">sigmaCells = sigmaMetres × speciesSpreadMultiplier / cellSizeMetres
+G = normalised Gaussian(source, sigmaCells)
+beta = windSpeed / (windSpeed + 3)
+spread = (1−beta)×G + beta×downwindFilter(G)
+load = localShare×source + (1−localShare)×spread
+</code></pre>
+<p>Default σ is <strong>400 m</strong>, local share <strong>.35</strong>, wind <strong>0 m/s</strong>; direction <strong>240° from</strong> when wind is enabled. Species spread multipliers are <strong>1 / .75 / 1.1 / 1.3 / 1.2 / .9 / 1 / 1.2</strong>. Wind tail e-folding distance is <strong>150 m per m/s × wind speed</strong>. Wind is manual; no weather API, mixing height, atmospheric chemistry or deposition calculation is implemented. The result is emission load in g/hr/cell, optionally divided by cell area for g/hr/km². It is not ambient µg/m³, AQI or a validated exposure estimate.</p>
+<p><strong>Mass at boundaries:</strong> Gaussian weights sum to one, but zero padding lets mass leave the finite grid. Junction splatting near an edge also discards out-of-grid weights without renormalising inside. Thus the displayed spread sum need not equal the source sum. “Emitted in grid” always sums the source cells; it does not sum the dispersed picture. The source comments and older methodology's blanket conservation statement need this qualification.</p>
+<h3 id="city-grid-kpis-and-appearance">City-grid KPIs and appearance</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Output</th>
+<th>Implemented rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Emitted in grid</td>
+<td>Sum of source cells before the later dispersion step; remains g/hr even in density display</td>
+</tr>
+<tr>
+<td>Busiest cell</td>
+<td>Maximum unsmoothed model load (or density if selected)</td>
+</tr>
+<tr>
+<td>Active / loaded cells</td>
+<td>Values strictly above .001 × peak</td>
+</tr>
+<tr>
+<td>Mean loaded cell</td>
+<td>Mean over active cells, not all cells in the domain</td>
+</tr>
+<tr>
+<td>95th percentile</td>
+<td>Approximate histogram threshold, using 2,048 log bins over active values</td>
+</tr>
+<tr>
+<td>Top 5% hold</td>
+<td>Approximate mass share of the highest 5% of active cells; includes fractional histogram bin</td>
+</tr>
+<tr>
+<td>Hotspot area</td>
+<td>Count of cells with load ≥ .25 × peak, multiplied by cell km²; a relative threshold, not a health standard</td>
+</tr>
+<tr>
+<td>Road cells</td>
+<td>Cells with any weighted road geometry; includes cells that may have no displayed emission under a filter</td>
+</tr>
+</tbody>
+</table></div>
+<p>With levers, baseline and scenario share geometry and non-fleet assumptions. City map colour is referenced to baseline; “lock scale” also removes the current diurnal multiplier from the reference peak. Default logarithmic colour covers three orders of magnitude; very small values become transparent. Linear / quantile scales change colour, not mass. Change view uses relative change and masks near-zero baseline cells; the diverging legend uses a rounded domain informed by the 98th percentile of absolute changes.</p>
+<p>“Smooth” is an additional visual blur of up to three <strong>cells</strong>, followed by interpolating values between cell centres. At 200 m, default smoothness .4 gives visual σ=1.2 cells = 240 m on top of physical-model spread. KPIs are calculated before this visual blur. <strong>Current export detail:</strong> city <code>.asc</code> exports <code>MapController.values</code>, which receives the visually smoothed values in Smooth mode. Despite UI text saying exports are unsmoothed, the code exports the display field. Switch to <strong>Grid</strong> before exporting a grid you want to match the KPI cell values. Cell inspector attribution is approximate: it omits wind and simplifies the junction splat, so its component totals may not reconcile exactly with the displayed cell.</p>
+<p><strong>Files:</strong> <code>src/gis/params.ts</code>, <code>engine.ts</code> (<code>buildGeometry</code>, <code>run</code>, <code>blur</code>, <code>advect</code>, <code>gridStats</code>, <code>inspect</code>), <code>src/pages/GisMapPage.tsx</code>, <code>src/gis/colorScale.ts</code>.</p>
+<h2 id="8-256-px-raster-512-px-vector-the-correct-explanation">8. “256 px raster, 512 px vector”: the correct explanation</h2>
+<p><strong>That is a common rendering convention, not a universal raster-versus-vector rule.</strong> A raster tile is an image; a vector tile contains coordinates and attributes that the client draws. TomTom raster flow accepts <strong>256×256 or 512×512</strong> pixels. Its vector traffic coordinates use an extent of <strong>4096 units</strong>; those units are not image pixels. Mapbox GL commonly uses a 512-pixel tile display convention, while this project uses Leaflet's default 256-pixel convention. Sources: <a href="https://docs.tomtom.com/traffic-api/documentation/tomtom-maps/v1/traffic-flow/raster-flow-tiles">TomTom raster sizes</a>, <a href="https://docs.tomtom.com/traffic-api/documentation/tomtom-maps/v1/traffic-flow/vector-flow-tiles">TomTom vector extent</a>, <a href="https://docs.mapbox.com/help/glossary/zoom-level/">Mapbox tile/zoom conventions</a>, <a href="https://leafletjs.com/reference">Leaflet options</a>.</p>
+<figure class="flow"><figcaption>Figure 7</figcaption><div class="flow-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 482" role="img" aria-labelledby="title-7"><title id="title-7">Flowchart 7: Geographic tile address: z / x / y</title><desc>Geographic tile address: z / x / y leads to Raster: PNG image pixels; this project requests 256 x 256; Geographic tile address: z / x / y leads to Vector: road geometry plus attributes in a declared coordinate extent; Raster: PNG image pixels; this project requests 256 x 256 leads to Leaflet draws context and traffic lines; Vector: road geometry plus attributes in a declared coordinate extent leads to Project converts coordinates to metres, then assigns segment activity to cells; Project converts coordinates to metres, then assigns segment activity to cells leads to Model cell size: 200 m by default; independent of tile pixels</desc><defs><marker id="arrow-7" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64756e" stroke-width="1.5"/></marker></defs><path d="M360.0,88 C360.0,110.5 183.0,110.5 183.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-7)"/><path d="M360.0,88 C360.0,110.5 537.0,110.5 537.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-7)"/><path d="M183.0,206 C183.0,228.5 183.0,228.5 183.0,251" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-7)"/><path d="M537.0,206 C537.0,228.5 537.0,228.5 537.0,251" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-7)"/><path d="M537.0,346 C537.0,368.5 360.0,368.5 360.0,391" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-7)"/><rect x="48.0" y="26" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="62.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Geographic tile address: z / x / y</text><rect x="16.0" y="136" width="334.0" height="70" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="183.0" y="165.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Raster: PNG image pixels; this</text><text x="183.0" y="187.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">project requests 256 x 256</text><rect x="370.0" y="136" width="334.0" height="70" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="537.0" y="165.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Vector: road geometry plus attributes</text><text x="537.0" y="187.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">in a declared coordinate extent</text><rect x="16.0" y="254" width="334.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="183.0" y="294.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Leaflet draws context and traffic</text><text x="183.0" y="316.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">lines</text><rect x="370.0" y="254" width="334.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="537.0" y="283.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Project converts coordinates to</text><text x="537.0" y="305.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">metres, then assigns segment activity</text><text x="537.0" y="327.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">to cells</text><rect x="48.0" y="394" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="430.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Model cell size: 200 m by default; independent of tile pixels</text></svg></div><ol class="flow-mobile"><li>Geographic tile address: z / x / y <strong>→</strong> Raster: PNG image pixels; this project requests 256 x 256</li><li>Geographic tile address: z / x / y <strong>→</strong> Vector: road geometry plus attributes in a declared coordinate extent</li><li>Raster: PNG image pixels; this project requests 256 x 256 <strong>→</strong> Leaflet draws context and traffic lines</li><li>Vector: road geometry plus attributes in a declared coordinate extent <strong>→</strong> Project converts coordinates to metres, then assigns segment activity to cells</li><li>Project converts coordinates to metres, then assigns segment activity to cells <strong>→</strong> Model cell size: 200 m by default; independent of tile pixels</li></ol></figure>
+
+<p>Keep these <strong>five sizes</strong> separate:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th>Meaning</th>
+<th>In this project</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>PNG dimensions</td>
+<td>Number of image samples, not ground metres</td>
+<td>OSM conventional 256 px; TomTom explicitly <code>tileSize=256</code></td>
+</tr>
+<tr>
+<td>Tile address zoom <code>z</code></td>
+<td>Geographic subdivision into <code>2^z × 2^z</code> tiles</td>
+<td>Calculation detail z12 or z13; independent of interactive map zoom</td>
+</tr>
+<tr>
+<td>Vector extent</td>
+<td>Coordinate quantisation within a tile</td>
+<td>Read per-layer <code>extent</code>; default 4096. Geometry projects using <code>tileIndex + coordinate/extent</code></td>
+</tr>
+<tr>
+<td>Leaflet display tile size</td>
+<td>CSS-pixel footprint used by its tile grid</td>
+<td>256 by default for both PNG and custom Mapbox vector canvas</td>
+</tr>
+<tr>
+<td>Emission cell size</td>
+<td>Metric square storing model results</td>
+<td>50–1,000 m, default 200 m</td>
+</tr>
+</tbody>
+</table></div>
+<p>At the same slippy-map <code>z/x/y</code>, a 512-pixel raster generally covers the <strong>same geographic footprint</strong> as a 256-pixel version, with twice as many image samples per side and four times as many pixels. It does not double the road length or emission. Decoded RGBA memory rises from about .25 MiB to 1 MiB per image before overhead; compressed download size varies.</p>
+<p>At latitude φ, approximate tile width is <code>2π×6378137×cos(φ)/2^z</code> metres; image ground sampling is that width divided by PNG pixels per side. Near Bengaluru:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>API zoom</th>
+<th style="text-align: right;">Approximate tile width</th>
+<th style="text-align: right;">256 px sampling</th>
+<th style="text-align: right;">512 px sampling</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>12</td>
+<td style="text-align: right;">9.53 km</td>
+<td style="text-align: right;">37.2 m/px</td>
+<td style="text-align: right;">18.6 m/px</td>
+</tr>
+<tr>
+<td>13</td>
+<td style="text-align: right;">4.77 km</td>
+<td style="text-align: right;">18.6 m/px</td>
+<td style="text-align: right;">9.3 m/px</td>
+</tr>
+</tbody>
+</table></div>
+<p>These describe visual sampling, not accuracy of traffic observations. A 4096-unit vector grid has finer coordinate increments, but does not imply metre-accurate roads or speed measurements.</p>
+<p><strong>Project-specific effects:</strong> changing only traffic PNG resolution improves display sampling and changes bandwidth/memory; computed KPIs do not read these pixels. Merely changing Leaflet <code>tileSize</code> changes its tile placement convention and can cause mismatched footprints unless address zoom and provider settings are coordinated. A higher-density PNG can still be displayed in the same 256 CSS-pixel footprint. Mapbox GL's 512 convention introduces a one-level camera-zoom comparison with 256-based maps; do not apply a blanket <code>zoomOffset=-1</code> to this custom Leaflet vector decoder. It already projects its geometry directly from <code>z/x/y</code> and <code>extent</code>.</p>
+<p>Changing the <strong>API detail zoom</strong>, by contrast, changes which traffic features arrive and how many tiles are needed, so totals can change. Changing interactive <strong>map zoom</strong> just changes display/context traffic requests; it does not alter the worker's z12/z13 calculation setting. Increasing CSS/device-pixel ratio only makes canvas drawing sharper.</p>
+<h2 id="9-changing-the-emission-cell-size-what-actually-changes">9. Changing the emission cell size: what actually changes</h2>
+<pre><code class="language-text">n = max(4, min(pageLimit, round(requestedDomainKm × 1000 / cellMetres)))
+actualDomainKm = n × cellMetres / 1000
+cellAreaKm2 = (cellMetres / 1000)²
+</code></pre>
+<p>City limit is <strong>1,200 cells per side</strong>; traffic limit <strong>600</strong>. The cap trims domain size; it does not increase cell size to preserve the requested domain.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Cell size</th>
+<th>City grid at requested 40 km</th>
+<th>Traffic grid at requested 40 km</th>
+<th style="text-align: right;">One cell area</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>50 m</td>
+<td>800² = 640,000; 40 km side</td>
+<td>600² = 360,000; <strong>30 km side</strong></td>
+<td style="text-align: right;">.0025 km²</td>
+</tr>
+<tr>
+<td>75 m</td>
+<td>533² = 284,089; 39.975 km</td>
+<td>Same</td>
+<td style="text-align: right;">.005625 km²</td>
+</tr>
+<tr>
+<td>100 m</td>
+<td>400² = 160,000; 40 km</td>
+<td>Same</td>
+<td style="text-align: right;">.01 km²</td>
+</tr>
+<tr>
+<td>200 m</td>
+<td>200² = 40,000; 40 km</td>
+<td>Same</td>
+<td style="text-align: right;">.04 km²</td>
+</tr>
+<tr>
+<td>500 m</td>
+<td>80² = 6,400; 40 km</td>
+<td>Same</td>
+<td style="text-align: right;">.25 km²</td>
+</tr>
+<tr>
+<td>1,000 m</td>
+<td>40² = 1,600; 40 km</td>
+<td>Same</td>
+<td style="text-align: right;">1 km²</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>For a fixed footprint and traffic snapshot:</strong> mass and vehicle-km approximately preserve their area totals when regridded. Smaller cells separate roads and junctions; larger cells combine them. A single 1 km square covers the area of 25 cells of 200 m, but only sums them exactly when the grids nest and boundary sampling agrees. This engine rasterises segments anew; it does not resize the previous colour image.</p>
+<p>Per-cell mass often falls as cells get smaller, while <strong>density</strong> or the peak can rise as sources concentrate into less area. Neither trend is guaranteed for every alignment. Hotspot area changes because it is defined relative to that resolution's peak. Averaging cell speeds before <code>N=VK/v</code> means estimated vehicles can change even when emission sums match. City Gaussian σ in cells changes to keep a specified physical σ in metres; the extra Smooth appearance blur is measured in cells and therefore changes physical width when resolution changes.</p>
+<p><strong>For this implementation's caps and rounding:</strong> 40 km/50 m on the traffic page becomes 30×30 km, so totals and API request counts can fall because the area changed. At 75 m, rounding slightly changes the boundary. Drawn boxes also select different whole cells. A statement that “cell size never affects total or API requests” needs these exceptions.</p>
+<p><strong>Workload:</strong> halving cell width at constant domain gives roughly four times the grid elements and array memory; more work may also be needed to sample segments. Full worker memory includes many fields, class × group arrays, geometry and rendered colours. A smaller cell does not supply a more accurate fleet mix, EF or traffic observation.</p>
+<p>The default 40 km/200 m footprint needs <strong>25 tiles at z12 → 50 TomTom calls</strong> for relative+absolute, or <strong>81 tiles at z13 → 162 calls</strong>. The limit is <strong>150 geographic tiles per style</strong>, so 81 tiles is allowed despite 162 total TomTom calls. HERE and Mapbox use one job per geographic tile; Google requests one job per probe route. These counts exclude basemap, visual traffic tiles, click requests and separate road-file loads. Detail labels “Main roads” and “All roads” do not guarantee every physical road has a reading.</p>
+<p><strong>Files:</strong> <code>src/gis/projection.ts</code> (<code>gridGeom</code>), both <code>params.ts</code>, both grid engines, <code>src/pages/TrafficPage.tsx</code> (<code>tileSet</code>). Use the calculator in the HTML guide to inspect requested versus actual footprints.</p>
+<section class="calculator" aria-labelledby="calc-title">
+<h3 id="calc-title">Explore cell size and actual footprint</h3>
+<p>This applies the real grid limits and tile-address maths. It does not fetch traffic or predict emissions.</p>
+<div class="controls">
+<label>Requested domain side <select id="domain"><option>10</option><option>20</option><option selected>40</option><option>60</option></select> km</label>
+<label>Cell side <select id="cell"><option>50</option><option>75</option><option>100</option><option selected>200</option><option>500</option><option>1000</option></select> m</label>
+<label>Traffic detail <select id="detail"><option value="12">z12 · Main roads</option><option value="13">z13 · All roads</option></select></label>
+</div><div id="calc-results" aria-live="polite"></div>
+<p class="small">At a fixed footprint, changing cell size reallocates mass between cells. When the cap trims the footprint, the total describes a different area.</p>
+</section><h2 id="10-what-is-constant-variable-fetched-or-assumed">10. What is constant, variable, fetched or assumed</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Input / setting</th>
+<th>Origin and storage</th>
+<th>Behavior and status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Road geometry / OSM class / name / ref</td>
+<td>Static <code>public/data/bengaluru-roads.json</code></td>
+<td>Changes only when file is replaced/refetched; real mapped geometry with incomplete coverage</td>
+</tr>
+<tr>
+<td>City junction count, location, heavy share</td>
+<td><code>public/data/junctions.json</code></td>
+<td>45 illustrative survey-shaped entries; file input, not a camera API</td>
+</tr>
+<tr>
+<td>Corridor counts, species baseline totals, PM weights, diurnal curve</td>
+<td><code>src/data/emissionData.ts</code></td>
+<td>Hard-coded placeholders</td>
+</tr>
+<tr>
+<td>Fleet mix, reference EF, stage multipliers</td>
+<td><code>src/data/inventoryData.ts</code></td>
+<td>Hard-coded placeholders; EF varies by class, pollutant and scenario, not traffic speed</td>
+</tr>
+<tr>
+<td>Daily VKT assumptions</td>
+<td><code>inventoryData.ts</code>, displayed EF/activity tables</td>
+<td>35 / 47 / 175 / 200 / 400 / 200 km/day; not multiplied into either grid's live activity</td>
+</tr>
+<tr>
+<td>Stage EV residual</td>
+<td><code>inventoryData.ts</code></td>
+<td>PM2.5 .20, PM10 .34, BC .03, OC .06 times reference; gases zero; illustrative non-exhaust proxy without lifecycle accounting</td>
+</tr>
+<tr>
+<td>Road-class volume / mix, queue, stop-go, influence</td>
+<td><code>src/gis/params.ts</code></td>
+<td>Constants until code edited; city model only except shared mix</td>
+</tr>
+<tr>
+<td>Lanes, PCU, capacities, fallback speeds, ratio floors</td>
+<td><code>src/traffic/params.ts</code></td>
+<td>Traffic-model assumptions; not fetched per road</td>
+</tr>
+<tr>
+<td>Provider traffic</td>
+<td>Worker session cache of API jobs</td>
+<td>Variable across refreshes, coverage and fetch times</td>
+</tr>
+<tr>
+<td>Category-to-ratio values</td>
+<td><code>src/traffic/params.ts</code></td>
+<td>Fixed assumptions for Mapbox/Google</td>
+</tr>
+<tr>
+<td>Aggregate weights / source choice</td>
+<td>Traffic page settings</td>
+<td>User-controlled; defaults 1; no learned uncertainty weighting</td>
+</tr>
+<tr>
+<td>Grid size / metric / area / vehicle filter</td>
+<td>Per-page settings</td>
+<td>Recomputes geometry, totals or rendering as needed</td>
+</tr>
+<tr>
+<td>Pollutant / levers / engine transfers</td>
+<td>Shared React <code>AppState</code></td>
+<td>Shared across pages; grid “apply levers” can choose baseline instead</td>
+</tr>
+<tr>
+<td>Wind / sigma / local share / junction congestion</td>
+<td>City page settings</td>
+<td>Manual model controls, not weather or provider-derived inputs</td>
+</tr>
+<tr>
+<td>Opacity / grid lines / displayed roads / traffic lines</td>
+<td>Map settings</td>
+<td>Appearance only; do not change numeric source activity</td>
+</tr>
+<tr>
+<td>Date / city picker</td>
+<td>Shared header state</td>
+<td>No historical loader; only Bengaluru option is implemented</td>
+</tr>
+<tr>
+<td>API keys</td>
+<td><code>VITE_*</code> build inputs or browser localStorage</td>
+<td>Per-provider setup; static browser app, not a backend credential service</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="how-the-levers-are-handled">How the levers are handled</h3>
+<figure class="flow"><figcaption>Figure 8</figcaption><div class="flow-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 474" role="img" aria-labelledby="title-8"><title id="title-8">Flowchart 8: User changes a fleet lever, class percent or conversion</title><desc>User changes a fleet lever, class percent or conversion leads to fleet recomputes class counts and stage fractions; fleet recomputes class counts and stage fractions leads to fleetEF recomputes g/veh-km; classScale = scenario count / base count; fleetEF recomputes g/veh-km; classScale = scenario count / base count leads to Dashboard recalculates calibrated corridor mass; fleetEF recomputes g/veh-km; classScale = scenario count / base count leads to City worker reruns source and spread; fleetEF recomputes g/veh-km; classScale = scenario count / base count leads to Traffic worker rescales snapshot activity and applies new EF</desc><defs><marker id="arrow-8" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64756e" stroke-width="1.5"/></marker></defs><path d="M360.0,88 C360.0,110.5 360.0,110.5 360.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-8)"/><path d="M360.0,198 C360.0,220.5 360.0,220.5 360.0,243" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-8)"/><path d="M360.0,308 C360.0,330.5 124.0,330.5 124.0,353" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-8)"/><path d="M360.0,308 C360.0,330.5 360.0,330.5 360.0,353" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-8)"/><path d="M360.0,308 C360.0,330.5 596.0,330.5 596.0,353" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-8)"/><rect x="48.0" y="26" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="62.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">User changes a fleet lever, class percent or conversion</text><rect x="48.0" y="136" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="172.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">fleet recomputes class counts and stage fractions</text><rect x="48.0" y="246" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="282.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">fleetEF recomputes g/veh-km; classScale = scenario count / base count</text><rect x="16.0" y="356" width="216.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="124.0" y="385.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Dashboard recalculates</text><text x="124.0" y="407.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">calibrated corridor</text><text x="124.0" y="429.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">mass</text><rect x="252.0" y="356" width="216.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="396.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">City worker reruns</text><text x="360.0" y="418.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">source and spread</text><rect x="488.0" y="356" width="216.0" height="92" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="596.0" y="385.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Traffic worker rescales</text><text x="596.0" y="407.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">snapshot activity and</text><text x="596.0" y="429.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">applies new EF</text></svg></div><ol class="flow-mobile"><li>User changes a fleet lever, class percent or conversion <strong>→</strong> fleet recomputes class counts and stage fractions</li><li>fleet recomputes class counts and stage fractions <strong>→</strong> fleetEF recomputes g/veh-km; classScale = scenario count / base count</li><li>fleetEF recomputes g/veh-km; classScale = scenario count / base count <strong>→</strong> Dashboard recalculates calibrated corridor mass</li><li>fleetEF recomputes g/veh-km; classScale = scenario count / base count <strong>→</strong> City worker reruns source and spread</li><li>fleetEF recomputes g/veh-km; classScale = scenario count / base count <strong>→</strong> Traffic worker rescales snapshot activity and applies new EF</li></ol></figure>
+
+<p>Order in <code>fleet</code>: global traffic → 2W electrification → scrapping → car/modal or HCV adjustment → bus addition → per-class traffic → absolute engine conversions. Electrification removes Pre stock then BS-IV stock, capped by availability; scrapping moves a share of Pre to BS-VI. Conversions preserve class counts and move at most the available source-stage share; multiple transfers run in order. Positive modal shift adds buses at <strong>1.3 car occupants / 45 bus occupants</strong>; a separate metro fleet is not modelled. Freight-window removal reduces this hour's HCVs but does not add them to a stored night-hour inventory.</p>
+<p><strong>Implementation interaction:</strong> if modal or HCV lever is nonzero, its count is assigned from the original class count, overwriting the earlier global traffic scaling for that class; the bus addition still uses globally scaled car demand. Thus global and modal/HCV changes do not fully compound as labels might imply. Per-class percentages then multiply the resulting counts. Policy scenarios do not solve a transport network equilibrium: they do not reroute vehicles or feed reduced traffic back into provider congestion or capacity.</p>
+<h2 id="11-files-workers-refreshes-and-exports">11. Files, workers, refreshes and exports</h2>
+<figure class="flow"><figcaption>Figure 9</figcaption><div class="flow-image"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 664" role="img" aria-labelledby="title-9"><title id="title-9">Flowchart 9: React page state and controls</title><desc>React page state and controls leads to Web Worker: load files / API snapshot; cache geometry and numeric inputs; Web Worker: load files / API snapshot; cache geometry and numeric inputs leads to Compute: source activity, cells, sums, statistics and colours; Compute: source activity, cells, sums, statistics and colours leads to Result arrays and metadata; discard stale request IDs; Result arrays and metadata; discard stale request IDs leads to Main thread: Leaflet canvas, legends, tables and inspectors; Main thread: Leaflet canvas, legends, tables and inspectors leads to Downloads: ASC + PRJ, CSV, junction GeoJSON</desc><defs><marker id="arrow-9" markerWidth="9" markerHeight="9" refX="8" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64756e" stroke-width="1.5"/></marker></defs><path d="M360.0,88 C360.0,110.5 360.0,110.5 360.0,133" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-9)"/><path d="M360.0,198 C360.0,220.5 360.0,220.5 360.0,243" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-9)"/><path d="M360.0,308 C360.0,330.5 360.0,330.5 360.0,353" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-9)"/><path d="M360.0,418 C360.0,440.5 360.0,440.5 360.0,463" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-9)"/><path d="M360.0,528 C360.0,550.5 360.0,550.5 360.0,573" fill="none" stroke="#64756e" stroke-width="1.6" marker-end="url(#arrow-9)"/><rect x="48.0" y="26" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="62.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">React page state and controls</text><rect x="48.0" y="136" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="172.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Web Worker: load files / API snapshot; cache geometry and numeric inputs</text><rect x="48.0" y="246" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="282.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Compute: source activity, cells, sums, statistics and colours</text><rect x="48.0" y="356" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="392.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Result arrays and metadata; discard stale request IDs</text><rect x="48.0" y="466" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="502.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Main thread: Leaflet canvas, legends, tables and inspectors</text><rect x="48.0" y="576" width="624" height="62" rx="8" fill="#edf4ef" stroke="#acc3b4"/><text x="360.0" y="612.0" text-anchor="middle" fill="#183b2b" font-family="Arial, sans-serif" font-size="16">Downloads: ASC + PRJ, CSV, junction GeoJSON</text></svg></div><ol class="flow-mobile"><li>React page state and controls <strong>→</strong> Web Worker: load files / API snapshot; cache geometry and numeric inputs</li><li>Web Worker: load files / API snapshot; cache geometry and numeric inputs <strong>→</strong> Compute: source activity, cells, sums, statistics and colours</li><li>Compute: source activity, cells, sums, statistics and colours <strong>→</strong> Result arrays and metadata; discard stale request IDs</li><li>Result arrays and metadata; discard stale request IDs <strong>→</strong> Main thread: Leaflet canvas, legends, tables and inspectors</li><li>Main thread: Leaflet canvas, legends, tables and inspectors <strong>→</strong> Downloads: ASC + PRJ, CSV, junction GeoJSON</li></ol></figure>
+
+<p>The main thread handles React and map interactions. The two workers do expensive array computation. Model changes are debounced about <strong>60 ms</strong>. The city worker caches geometry and scenario/baseline runs. The traffic worker caches provider jobs for its lifetime, with six fetches in parallel. Its cache has <strong>no time-to-live</strong>; Refresh clears it. React's minute clock does not periodically refetch traffic. Fetch timestamps are browser retrieval times, not guaranteed provider observation times. Adjacent tiles and different providers need not describe the exact same instant.</p>
+<p>Page setting objects persist while navigating away and back within the loaded app. Shared React scenario state is not permanently saved; reloading resets it. API keys entered in the page persist in localStorage. The app is a browser frontend; there is no implemented traffic archive, database or scheduled backend.</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Files</th>
+<th>Responsibility</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>src/App.tsx</code>, <code>src/model/buildView.ts</code></td>
+<td>Shared state, navigation, dashboard view calculations</td>
+</tr>
+<tr>
+<td><code>src/data/emissionData.ts</code>, <code>inventoryData.ts</code>, <code>src/model/inventory.ts</code></td>
+<td>Input tables, scenario fleet, EF and mass math</td>
+</tr>
+<tr>
+<td><code>scripts/fetch-roads.mjs</code>, <code>public/data/*</code></td>
+<td>OSM download/preparation and saved road/junction inputs</td>
+</tr>
+<tr>
+<td><code>src/gis/projection.ts</code>, <code>params.ts</code>, <code>engine.ts</code>, <code>gridWorker.ts</code></td>
+<td>Metric grid, city assumptions, sources/spread, worker messaging</td>
+</tr>
+<tr>
+<td><code>src/traffic/sources.ts</code>, <code>providers.ts</code>, <code>tomtom.ts</code>, <code>mvt.ts</code></td>
+<td>Provider selection, HTTP adapters, tile math and PBF decoding</td>
+</tr>
+<tr>
+<td><code>src/traffic/params.ts</code>, <code>engine.ts</code>, <code>trafficWorker.ts</code></td>
+<td>Inferred flow, matching, aggregation, summaries and caching</td>
+</tr>
+<tr>
+<td><code>src/gis/mapController.ts</code>, <code>mapboxTraffic.ts</code>, <code>colorScale.ts</code></td>
+<td>Draw order, traffic-line painting and model colour mapping</td>
+</tr>
+<tr>
+<td><code>src/pages/GisMapPage.tsx</code>, <code>TrafficPage.tsx</code>, <code>src/gis/format.ts</code></td>
+<td>Controls, inspectors and downloads</td>
+</tr>
+<tr>
+<td><code>qgis/load_emission_grid.py</code></td>
+<td>Opens exported grid and supporting data in desktop QGIS</td>
+</tr>
+</tbody>
+</table></div>
+<p><strong>Export semantics:</strong> <code>.asc</code> is an ESRI ASCII numeric grid, <code>.prj</code> defines the local projection. City export uses the selected absolute display field (including Smooth blur if active), even in change-map mode; it does not export the diverging percentage image. Traffic <code>.asc</code> uses the selected metric; cells outside the chosen area or without usable road/activity become -9999 NoData. CSV includes chosen class and road-group summaries, not an archive of raw provider observations. Junction GeoJSON stores positions and calculated properties. Grid exports carry emission/load units; loading them in QGIS does not convert them to concentration.</p>
+<h2 id="12-a-professor-ready-explanation-and-likely-questions">12. A professor-ready explanation and likely questions</h2>
+<h3 id="a-five-minute-speaking-sequence">A five-minute speaking sequence</h3>
+<ol>
+<li><strong>Purpose:</strong> estimate transport emission as activity × emission factor, then locate it spatially and explore scenarios. State that the current constants are illustrative.</li>
+<li><strong>Architecture:</strong> explain the three paths in Figure 1. Name their different scales and calibration; do not show their totals as interchangeable.</li>
+<li><strong>Map:</strong> use the layer stack to identify context, computed grid, traffic lines and markers. Explain that colours in traffic PNGs are not counted to calculate emission.</li>
+<li><strong>Calculation:</strong> walk one road segment through speed ratio → assumed flow → class vehicle-km → fleet EF → g/hr. Sum cells to get totals.</li>
+<li><strong>Aggregation:</strong> identify the network provider, explain 500 m ratio blending and missing-data fallback, and say that providers have different coverage.</li>
+<li><strong>Resolution:</strong> distinguish 256 image pixels, vector coordinate extent, API zoom and 200 m model cells. Demonstrate the actual-domain cap at 50 m.</li>
+<li><strong>Interpretation:</strong> finish by separating a working computation pipeline from validated estimates; present the evidence needed for research-grade results.</li>
+</ol>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Likely question</th>
+<th>Answer you can give</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Is this measured pollution?</td>
+<td>No. It estimates emitted mass from traffic activity and assumed fleet EFs. There is no ambient-concentration validation.</td>
+</tr>
+<tr>
+<td>Does TomTom give six vehicle counts?</td>
+<td>These endpoints give traffic information; this app estimates counts with capacity, speed–flow, mix and PCU assumptions.</td>
+</tr>
+<tr>
+<td>Are the total vehicles unique people or vehicles observed in an hour?</td>
+<td>Dashboard counts are assumed veh/hr; the traffic grid's vehicle number is inferred on-road stock. They are different quantities.</td>
+</tr>
+<tr>
+<td>Why are dashboard and map totals different?</td>
+<td>They use different areas/activity models, and the dashboard alone calibrates to stored species targets.</td>
+</tr>
+<tr>
+<td>Is a 512-pixel vector tile twice the real-world area of a 256-pixel raster?</td>
+<td>No. Pixels, coordinate extent and geographic tile addressing are different. Format alone does not determine footprint.</td>
+</tr>
+<tr>
+<td>Does a 50 m grid make data accurate to 50 m?</td>
+<td>No. It refines spatial accounting; input accuracy and modelling assumptions remain limiting. The traffic cap can also shrink the area.</td>
+</tr>
+<tr>
+<td>Do all APIs return identical aggregation?</td>
+<td>No. Their coverage, geometry and speed/category outputs differ; our application performs its own block blending and spatial sums.</td>
+</tr>
+<tr>
+<td>Does aggregate mean more accurate?</td>
+<td>It can reveal agreement and coverage gaps, but accuracy needs ground truth and calibrated weights.</td>
+</tr>
+<tr>
+<td>Why can a worse jam reduce calculated emission?</td>
+<td>The speed–flow curve reduces throughput below half free-flow; the traffic EF is constant and there is no separate idling term.</td>
+</tr>
+<tr>
+<td>Is the red patch unsafe air?</td>
+<td>It means relatively high modelled mass/load for that map and scale, not a regulatory exceedance.</td>
+</tr>
+<tr>
+<td>Are the 60/20/20 road shares assumptions?</td>
+<td>They belong to an older description. Current traffic shares come from segment-to-OSM matching, including Unmapped.</td>
+</tr>
+<tr>
+<td>Can I select yesterday?</td>
+<td>The picker does not load history. A live traffic snapshot must not be presented as yesterday's observed inventory.</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="what-needs-evidence-before-making-quantitative-research-claims">What needs evidence before making quantitative research claims</h3>
+<p>Replace placeholder fleet EFs and stage/fuel composition with cited, applicable sources; collect classified counts and lane/capacity data; audit the direction multiplier and road matching; validate inferred flow against held-out counts; test category mappings and synchronized source coverage; report uncertainty and sensitivity. For concentration or health claims, add and validate a suitable atmospheric/exposure model. These are future validation needs, not capabilities already implemented.</p>
+<p><strong>Observed implementation discrepancies to keep separate from scientific assumptions:</strong> old README road shares; dashboard inset showing baseline under scenarios; dashboard headline unit mismatch; global-traffic/modal/HCV interaction; 50 m traffic-domain trimming; Smooth city export versus its UI wording; absolute-speed summary missing fallback; block-level coverage versus exact segment agreement; finite-domain mass loss. None has been silently fixed by this documentation task.</p>
+<h2 id="13-what-was-checked-for-this-guide">13. What was checked for this guide</h2>
+<p>The guide was traced against the current working tree, including existing local edits. Existing <code>METHODOLOGY.md</code> and walkthroughs were background context; code was used to resolve conflicting descriptions. External documentation was checked for provider field meanings and tile conventions on <strong>3 November 2026</strong>. No credentialed provider requests, cross-provider live measurements or real-world accuracy validation were performed.</p>
+<p>Run <strong><code>node scripts/check-explanation.mjs</code></strong> with Node 24+ to reproduce the offline calculation checks. It imports the actual engines with a local TypeScript transformation hook and replaces build-environment lookups with empty objects; it does not read keys or call APIs. Results are stored in <code>docs/explanation-evidence.json</code>.</p>
+<p>Checks cover the raw/calibrated PM2.5 example, count/EF values, default tile request counts, actual domains at different cell sizes, synthetic cell/class/road-total reconciliation, fixed-footprint regridding, aggregate response and missing-source fallback, visual smoothing leaving KPIs unchanged, and finite-grid edge loss. Synthetic traffic is used only to verify implementation behavior, not provider accuracy.</p>
+<p>For presentation, open <strong><code>public/project-explained.html</code></strong>. It contains the same guide with rendered flowcharts and a resolution calculator, works offline, and can be printed or saved as PDF from the browser. Regenerate it with <strong><code>python scripts/build-professor-guide.py</code></strong> after editing this Markdown.</p>
+<h2 id="14-exact-shared-input-tables-for-reference">14. Exact shared input tables for reference</h2>
+<p>These reproduce the current constants in <code>src/data/inventoryData.ts</code> and <code>src/data/emissionData.ts</code>. They are <strong>placeholder inputs</strong>, not independently established emission-factor measurements. Fleet factors are calculated from these reference factors and multipliers; the grid models do not apply the dashboard's calibration.</p>
+<h3 id="bs-iv-reference-emission-factors-gveh-km">BS-IV reference emission factors, g/veh-km</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Class</th>
+<th style="text-align: right;">PM2.5</th>
+<th style="text-align: right;">PM10</th>
+<th style="text-align: right;">NOx</th>
+<th style="text-align: right;">CO</th>
+<th style="text-align: right;">VOC</th>
+<th style="text-align: right;">BC</th>
+<th style="text-align: right;">OC</th>
+<th style="text-align: right;">SO2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2W</td>
+<td style="text-align: right;">.026</td>
+<td style="text-align: right;">.030</td>
+<td style="text-align: right;">.18</td>
+<td style="text-align: right;">2.90</td>
+<td style="text-align: right;">.95</td>
+<td style="text-align: right;">.010</td>
+<td style="text-align: right;">.009</td>
+<td style="text-align: right;">.006</td>
+</tr>
+<tr>
+<td>Car</td>
+<td style="text-align: right;">.024</td>
+<td style="text-align: right;">.032</td>
+<td style="text-align: right;">.42</td>
+<td style="text-align: right;">1.60</td>
+<td style="text-align: right;">.22</td>
+<td style="text-align: right;">.012</td>
+<td style="text-align: right;">.007</td>
+<td style="text-align: right;">.008</td>
+</tr>
+<tr>
+<td>3W</td>
+<td style="text-align: right;">.048</td>
+<td style="text-align: right;">.056</td>
+<td style="text-align: right;">.36</td>
+<td style="text-align: right;">1.90</td>
+<td style="text-align: right;">.62</td>
+<td style="text-align: right;">.018</td>
+<td style="text-align: right;">.014</td>
+<td style="text-align: right;">.007</td>
+</tr>
+<tr>
+<td>LCV</td>
+<td style="text-align: right;">.190</td>
+<td style="text-align: right;">.230</td>
+<td style="text-align: right;">1.35</td>
+<td style="text-align: right;">1.10</td>
+<td style="text-align: right;">.28</td>
+<td style="text-align: right;">.105</td>
+<td style="text-align: right;">.038</td>
+<td style="text-align: right;">.021</td>
+</tr>
+<tr>
+<td>Bus</td>
+<td style="text-align: right;">.340</td>
+<td style="text-align: right;">.400</td>
+<td style="text-align: right;">5.20</td>
+<td style="text-align: right;">1.40</td>
+<td style="text-align: right;">.35</td>
+<td style="text-align: right;">.180</td>
+<td style="text-align: right;">.062</td>
+<td style="text-align: right;">.048</td>
+</tr>
+<tr>
+<td>HCV</td>
+<td style="text-align: right;">.420</td>
+<td style="text-align: right;">.500</td>
+<td style="text-align: right;">6.10</td>
+<td style="text-align: right;">1.60</td>
+<td style="text-align: right;">.42</td>
+<td style="text-align: right;">.225</td>
+<td style="text-align: right;">.075</td>
+<td style="text-align: right;">.055</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="stage-multipliers-dimensionless">Stage multipliers, dimensionless</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Stage</th>
+<th style="text-align: right;">PM2.5</th>
+<th style="text-align: right;">PM10</th>
+<th style="text-align: right;">NOx</th>
+<th style="text-align: right;">CO</th>
+<th style="text-align: right;">VOC</th>
+<th style="text-align: right;">BC</th>
+<th style="text-align: right;">OC</th>
+<th style="text-align: right;">SO2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Pre-BS-IV</td>
+<td style="text-align: right;">2.60</td>
+<td style="text-align: right;">2.20</td>
+<td style="text-align: right;">1.80</td>
+<td style="text-align: right;">2.30</td>
+<td style="text-align: right;">2.50</td>
+<td style="text-align: right;">2.80</td>
+<td style="text-align: right;">2.40</td>
+<td style="text-align: right;">1.40</td>
+</tr>
+<tr>
+<td>BS-IV</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+<td style="text-align: right;">1</td>
+</tr>
+<tr>
+<td>BS-VI</td>
+<td style="text-align: right;">.16</td>
+<td style="text-align: right;">.30</td>
+<td style="text-align: right;">.26</td>
+<td style="text-align: right;">.45</td>
+<td style="text-align: right;">.38</td>
+<td style="text-align: right;">.14</td>
+<td style="text-align: right;">.20</td>
+<td style="text-align: right;">.85</td>
+</tr>
+<tr>
+<td>CNG</td>
+<td style="text-align: right;">.10</td>
+<td style="text-align: right;">.22</td>
+<td style="text-align: right;">.70</td>
+<td style="text-align: right;">.85</td>
+<td style="text-align: right;">.55</td>
+<td style="text-align: right;">.05</td>
+<td style="text-align: right;">.12</td>
+<td style="text-align: right;">.04</td>
+</tr>
+<tr>
+<td>Electric</td>
+<td style="text-align: right;">.20</td>
+<td style="text-align: right;">.34</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">.03</td>
+<td style="text-align: right;">.06</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="baseline-class-stage-fractions">Baseline class-stage fractions</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Class</th>
+<th style="text-align: right;">Pre-BS-IV</th>
+<th style="text-align: right;">BS-IV</th>
+<th style="text-align: right;">BS-VI</th>
+<th style="text-align: right;">CNG</th>
+<th style="text-align: right;">Electric</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>2W</td>
+<td style="text-align: right;">.21</td>
+<td style="text-align: right;">.44</td>
+<td style="text-align: right;">.34</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">.01</td>
+</tr>
+<tr>
+<td>Car</td>
+<td style="text-align: right;">.12</td>
+<td style="text-align: right;">.41</td>
+<td style="text-align: right;">.44</td>
+<td style="text-align: right;">.02</td>
+<td style="text-align: right;">.01</td>
+</tr>
+<tr>
+<td>3W</td>
+<td style="text-align: right;">.18</td>
+<td style="text-align: right;">.22</td>
+<td style="text-align: right;">.09</td>
+<td style="text-align: right;">.49</td>
+<td style="text-align: right;">.02</td>
+</tr>
+<tr>
+<td>LCV</td>
+<td style="text-align: right;">.26</td>
+<td style="text-align: right;">.42</td>
+<td style="text-align: right;">.28</td>
+<td style="text-align: right;">.04</td>
+<td style="text-align: right;">0</td>
+</tr>
+<tr>
+<td>Bus</td>
+<td style="text-align: right;">.19</td>
+<td style="text-align: right;">.46</td>
+<td style="text-align: right;">.29</td>
+<td style="text-align: right;">.02</td>
+<td style="text-align: right;">.04</td>
+</tr>
+<tr>
+<td>HCV</td>
+<td style="text-align: right;">.31</td>
+<td style="text-align: right;">.45</td>
+<td style="text-align: right;">.24</td>
+<td style="text-align: right;">0</td>
+<td style="text-align: right;">0</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="stored-corridor-baseline-targets-ghr">Stored corridor baseline targets, g/hr</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th style="text-align: right;">PM2.5</th>
+<th style="text-align: right;">PM10</th>
+<th style="text-align: right;">NOx</th>
+<th style="text-align: right;">CO</th>
+<th style="text-align: right;">VOC</th>
+<th style="text-align: right;">BC</th>
+<th style="text-align: right;">OC</th>
+<th style="text-align: right;">SO2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: right;">548</td>
+<td style="text-align: right;">731</td>
+<td style="text-align: right;">24,600</td>
+<td style="text-align: right;">41,300</td>
+<td style="text-align: right;">9,800</td>
+<td style="text-align: right;">263</td>
+<td style="text-align: right;">148</td>
+<td style="text-align: right;">412</td>
+</tr>
+</tbody>
+</table></div>
+<h3 id="diurnal-index-not-an-observed-hourly-api-archive">Diurnal index, not an observed hourly API archive</h3>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Hour</th>
+<th style="text-align: right;">00</th>
+<th style="text-align: right;">01</th>
+<th style="text-align: right;">02</th>
+<th style="text-align: right;">03</th>
+<th style="text-align: right;">04</th>
+<th style="text-align: right;">05</th>
+<th style="text-align: right;">06</th>
+<th style="text-align: right;">07</th>
+<th style="text-align: right;">08</th>
+<th style="text-align: right;">09</th>
+<th style="text-align: right;">10</th>
+<th style="text-align: right;">11</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Index</td>
+<td style="text-align: right;">12</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">7</td>
+<td style="text-align: right;">8</td>
+<td style="text-align: right;">14</td>
+<td style="text-align: right;">26</td>
+<td style="text-align: right;">44</td>
+<td style="text-align: right;">68</td>
+<td style="text-align: right;">88</td>
+<td style="text-align: right;">96</td>
+<td style="text-align: right;">78</td>
+<td style="text-align: right;">66</td>
+</tr>
+</tbody>
+</table></div>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Hour</th>
+<th style="text-align: right;">12</th>
+<th style="text-align: right;">13</th>
+<th style="text-align: right;">14</th>
+<th style="text-align: right;">15</th>
+<th style="text-align: right;">16</th>
+<th style="text-align: right;">17</th>
+<th style="text-align: right;">18</th>
+<th style="text-align: right;">19</th>
+<th style="text-align: right;">20</th>
+<th style="text-align: right;">21</th>
+<th style="text-align: right;">22</th>
+<th style="text-align: right;">23</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Index</td>
+<td style="text-align: right;">62</td>
+<td style="text-align: right;">60</td>
+<td style="text-align: right;">58</td>
+<td style="text-align: right;">64</td>
+<td style="text-align: right;">72</td>
+<td style="text-align: right;">86</td>
+<td style="text-align: right;">100</td>
+<td style="text-align: right;">94</td>
+<td style="text-align: right;">74</td>
+<td style="text-align: right;">52</td>
+<td style="text-align: right;">34</td>
+<td style="text-align: right;">20</td>
+</tr>
+</tbody>
+</table></div>
+<p>The index sum is <strong>1,291</strong>. At 18:00, the dashboard's daily factor is <strong>12.91</strong>, whereas the city model's hourly factor is <strong>1</strong>. At 02:00, the dashboard divides by 7 for daily extrapolation, while the city scales peak activity by .07. The different time treatments are descriptions of the existing code, not observed daily validation.</p></article></div>
+<footer>Built from docs/professor-guide.md. Flowcharts and calculator are embedded; no API calls or external assets are required. Synthetic checks verify code behavior, not real-world accuracy.</footer><script>
+const byId=id=>document.getElementById(id);
+byId('print-guide').addEventListener('click',()=>window.print());
+if(location.protocol==='file:')document.querySelector('.header-actions a').href='https://saifimd1234.github.io/emission-inventory-dashboard/';
+function update(){
+  const domain=Number(byId('domain').value), cell=Number(byId('cell').value), z=Number(byId('detail').value);
+  const geom=limit=>{const n=Math.max(4,Math.min(limit,Math.round(domain*1000/cell)));return {n,side:n*cell/1000};};
+  const city=geom(1200),traffic=geom(600),rad=Math.PI/180;
+  const lat0=12.9716,lng0=77.5946,R=6378137,half=traffic.side*500;
+  const dlat=half/R/rad,dlng=half/(R*Math.cos(lat0*rad))/rad;
+  const tx=lng=>(lng+180)/360*2**z;
+  const ty=lat=>(1-Math.log(Math.tan(lat*rad)+1/Math.cos(lat*rad))/Math.PI)/2*2**z;
+  const tiles=(Math.floor(tx(lng0+dlng))-Math.floor(tx(lng0-dlng))+1)*(Math.floor(ty(lat0-dlat))-Math.floor(ty(lat0+dlat))+1);
+  const fmt=x=>x.toLocaleString('en-IN',{maximumFractionDigits:3});
+  const box=(title,g)=>`<div><h4>${title}</h4><p>${fmt(g.n)} × ${fmt(g.n)} = <strong>${fmt(g.n*g.n)} cells</strong></p><p>Actual side: <strong>${fmt(g.side)} km</strong></p><p>Actual area: ${fmt(g.side*g.side)} km²</p>${g.side<domain-.001?'<p class="cap-note">Requested footprint is trimmed or rounded.</p>':''}</div>`;
+  const cellArea=((cell/1000)**2).toLocaleString('en-IN',{maximumFractionDigits:6});
+  byId('calc-results').innerHTML=`<div class="calc-grid">${box('City grid · limit 1,200 / side',city)}${box('Traffic grid · limit 600 / side',traffic)}</div><p class="calc-requests">Each cell: ${cellArea} km². Traffic footprint at z${z}: <strong>${tiles} tiles · ${tiles*2} TomTom relative + absolute jobs</strong>. ${tiles>150?'Over the 150-tiles-per-style limit: loading is blocked.':'Within the 150-tiles-per-style limit.'}</p>`;
+}
+for(const id of ['domain','cell','detail'])byId(id).addEventListener('change',update);
+update();
+</script></body></html>

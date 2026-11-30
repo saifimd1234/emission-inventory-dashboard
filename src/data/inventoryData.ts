@@ -1,8 +1,9 @@
-/* Bottom-up inventory parameters for the ORR corridor console.
+/* Bottom-up inventory parameters for the corridor console.
    Activity (camera counts) × fleet mix (Vahan) × emission factor = mass.
    All figures are placeholders in the shape of the real model — replace
    ef / mix / stageMult when the survey workbook and EF source land. */
 import type { ClassKey, SpeciesKey } from './emissionData';
+import { CITIES, DEFAULT_CITY, type CityConfig } from './cities';
 
 export type StageKey = 'pre' | 'bs4' | 'bs6' | 'cng' | 'ev';
 export type LeverKey = 'ev2w' | 'scrap' | 'modal' | 'hcv' | 'traffic';
@@ -16,15 +17,10 @@ export const stages: { key: StageKey; label: string; note: string; color: string
   { key: 'ev', label: 'Electric', note: 'Non-exhaust (tyre, brake, road) only', color: '#d3ecb4' }
 ];
 
-/* Fleet mix per class, fraction of counted vehicles in each stage. */
-export const mix: Record<ClassKey, Mix> = {
-  '2w': { pre: 0.21, bs4: 0.44, bs6: 0.34, cng: 0.00, ev: 0.01 },
-  car: { pre: 0.12, bs4: 0.41, bs6: 0.44, cng: 0.02, ev: 0.01 },
-  '3w': { pre: 0.18, bs4: 0.22, bs6: 0.09, cng: 0.49, ev: 0.02 },
-  lcv: { pre: 0.26, bs4: 0.42, bs6: 0.28, cng: 0.04, ev: 0.00 },
-  bus: { pre: 0.19, bs4: 0.46, bs6: 0.29, cng: 0.02, ev: 0.04 },
-  hcv: { pre: 0.31, bs4: 0.45, bs6: 0.24, cng: 0.00, ev: 0.00 }
-};
+/* Fleet mix per class, fraction of counted vehicles in each stage. Differs
+   by city (./cities.ts); a live binding reassigned by setCityFleetMix(). */
+export let mix: Record<ClassKey, Mix> = CITIES[DEFAULT_CITY].mix;
+export function setCityFleetMix(c: CityConfig) { mix = c.mix; }
 
 /* Base emission factors, g/km, at the BS-IV reference stage. */
 export const ef: Record<ClassKey, Record<SpeciesKey, number>> = {

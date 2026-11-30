@@ -1,6 +1,6 @@
 /* Number formatting for grid values, and the files handed to QGIS. */
 import type { GridGeom } from './projection';
-import { CENTRE_Y } from './projection';
+import { centreY } from './projection';
 
 export function fmtG(v: number) {
   if (!isFinite(v) || v <= 0) return '0 g';
@@ -29,7 +29,7 @@ export function toAsc(values: Float32Array, g: GridGeom) {
   const out: string[] = [
     'ncols ' + g.n, 'nrows ' + g.n,
     'xllcorner ' + g.xmin.toFixed(3),
-    'yllcorner ' + (CENTRE_Y + g.ymax - g.n * g.cell).toFixed(3),
+    'yllcorner ' + (centreY() + g.ymax - g.n * g.cell).toFixed(3),
     'cellsize ' + g.cell,
     'NODATA_value -9999'
   ];

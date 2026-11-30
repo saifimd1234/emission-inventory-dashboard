@@ -9,7 +9,7 @@ export const CLASS_KEYS: ClassKey[] = ['2w', 'car', '3w', 'lcv', 'bus', 'hcv'];
    vehicles on a two-way road; one-way carriageways carry half. */
 export const ROAD_CLASSES = [
   { key: 'motorway', label: 'Motorway / expressway', volume: 7000 },
-  { key: 'trunk', label: 'Trunk (NH, ORR)', volume: 5200 },
+  { key: 'trunk', label: 'Trunk (NH, ring roads)', volume: 5200 },
   { key: 'primary', label: 'Primary arterial', volume: 3400 },
   { key: 'secondary', label: 'Secondary', volume: 1900 },
   { key: 'tertiary', label: 'Tertiary / collector', volume: 850 }
@@ -28,9 +28,16 @@ export const ROAD_SPLIT: Record<ClassKey, number>[] = [
   { '2w': 0.62, car: 0.24, '3w': 0.10, lcv: 0.03, bus: 0.01, hcv: 0.00 }
 ];
 
-/* Junction class split before the heavy tilt — the corridor camera share. */
-export const JUNCTION_BASE_SPLIT: Record<ClassKey, number> = { '2w': 0.4995, car: 0.3616, '3w': 0.0671, lcv: 0.0382, bus: 0.0201, hcv: 0.0134 };
-export const HEAVY_BASE = 0.0335; /* bus + HCV share in the base split */
+/* Junction class split before the heavy tilt — the corridor camera share of
+   the selected city (Bengaluru: 2W 0.4995, car 0.3616, 3W 0.0671, LCV 0.0382,
+   bus 0.0201, HCV 0.0134). Live bindings, set by setJunctionBaseSplit(). */
+export let JUNCTION_BASE_SPLIT: Record<ClassKey, number> = { '2w': 0.4995, car: 0.3616, '3w': 0.0671, lcv: 0.0382, bus: 0.0201, hcv: 0.0134 };
+export let HEAVY_BASE = 0.0335; /* bus + HCV share in the base split */
+export function setJunctionBaseSplit(counts: Record<ClassKey, number>) {
+  const total = CLASS_KEYS.reduce((t, c) => t + counts[c], 0);
+  JUNCTION_BASE_SPLIT = Object.fromEntries(CLASS_KEYS.map(c => [c, counts[c] / total])) as Record<ClassKey, number>;
+  HEAVY_BASE = JUNCTION_BASE_SPLIT.bus + JUNCTION_BASE_SPLIT.hcv;
+}
 
 export const JUNCTION = {
   queueKm: 0.35,          /* equivalent stop-go length per vehicle, both approaches */

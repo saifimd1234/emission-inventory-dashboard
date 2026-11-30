@@ -77,10 +77,22 @@ export interface GridStats {
   roadCells: number;
 }
 
+export interface AreaStats {
+  r0: number; c0: number; r1: number; c1: number;
+  cells: number; km2: number;
+  emitted: number;         /* g/hr emitted inside the box */
+  load: number;            /* g/hr of (dispersed) load summed over the box */
+  peak: number; peakRow: number; peakCol: number;   /* per cell, g/hr */
+  gridEmitted: number;     /* g/hr emitted in the whole grid */
+  junctions: string[];     /* ids of tracked junctions inside the box */
+  base: { emitted: number; load: number; peak: number } | null;
+}
+
 export interface JunctionPaint {
   id: string; row: number; col: number;
   value: number; base: number | null; change: number | null;
   term: number; share: number; t: number; color: string; ink: string;
+  load: number;   /* g/hr in the junction's cell, whatever unit the map shows */
 }
 
 export interface ComputeResult {
@@ -422,7 +434,8 @@ export class GridEngine {
       return {
         id: j.id, row: inside ? row : -1, col: inside ? col : -1, value, base: bv,
         change: bv != null && bv > 0 ? value / bv - 1 : null,
-        term: scen.juncTerm[ji], share: total ? scen.juncTerm[ji] / total : 0, t, color, ink
+        term: scen.juncTerm[ji], share: total ? scen.juncTerm[ji] / total : 0, t, color, ink,
+        load: inside ? scen.raw[idx] : 0
       };
     });
 
@@ -436,6 +449,33 @@ export class GridEngine {
         ? [-1, -0.5, 0, 0.5, 1].map(c => ({ t: (c + 1) / 2, v: c * D }))
         : [0, 0.25, 0.5, 0.75, 1].map(t => ({ t, v: scale.valueAt(t) })),
       scaleMode: scale.mode, junctions, ms: Math.round(performance.now() - t0)
+    };
+  }
+
+  /* Totals over a drawn box of cells [r0, c0, r1, c1], from the last run. All
+     values are per cell (g/hr); the page converts to per km² if it shows that. */
+  areaStats(r0: number, c0: number, r1: number, c1: number): AreaStats | null {
+    const geo = this.geo, scen = this.runs.scen;
+    if (!geo || !scen) return null;
+    const n = geo.n, cl = (i: number) => Math.max(0, Math.min(n - 1, i));
+    r0 = cl(r0); c0 = cl(c0); r1 = cl(r1); c1 = cl(c1);
+    const base = this.hasBase ? this.runs.base : null;
+    let emitted = 0, load = 0, peak = 0, peakRow = r0, peakCol = c0, bEmit = 0, bLoad = 0, bPeak = 0, gridEmitted = 0;
+    for (let i = 0; i < n * n; i++) gridEmitted += scen.src[i];
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+      const i = r * n + c;
+      emitted += scen.src[i]; load += scen.raw[i];
+      if (scen.raw[i] > peak) { peak = scen.raw[i]; peakRow = r; peakCol = c; }
+      if (base) { bEmit += base.src[i]; bLoad += base.raw[i]; if (base.raw[i] > bPeak) bPeak = base.raw[i]; }
+    }
+    const junctions = this.junctions.filter(j => {
+      const col = Math.floor((j.x - geo.xmin) / geo.cell), row = Math.floor((geo.ymax - j.y) / geo.cell);
+      return row >= r0 && row <= r1 && col >= c0 && col <= c1;
+    }).map(j => j.id);
+    const cells = (r1 - r0 + 1) * (c1 - c0 + 1);
+    return {
+      r0, c0, r1, c1, cells, km2: cells * (geo.cell / 1000) ** 2, emitted, load, peak, peakRow, peakCol,
+      gridEmitted, junctions, base: base ? { emitted: bEmit, load: bLoad, peak: bPeak } : null
     };
   }
 

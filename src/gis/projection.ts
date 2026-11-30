@@ -1,18 +1,27 @@
 /* The grid lives in a local metric CRS so every cell is an exact square in
    metres: Equidistant Cylindrical, true scale at the city's latitude.
-     PROJ: +proj=eqc +lat_ts=12.9716 +lon_0=77.5946 +datum=WGS84 +units=m
+     PROJ: +proj=eqc +lat_ts=<city lat> +lon_0=<city lng> +datum=WGS84 +units=m
    x = a·cos(φts)·(λ − λ0),  y = a·φ.  Local coordinates below are taken
-   relative to the city centre; add CENTRE_Y for the absolute northing. */
+   relative to the city centre; add centreY() for the absolute northing.
+   The centre follows the selected city: setCentre() is called on the main
+   thread when the city changes and by each worker on start. */
 
-export const CENTRE = { lat: 12.9716, lng: 77.5946 };
 const A = 6378137;
 const DEG = Math.PI / 180;
-const LAT0 = CENTRE.lat * DEG, LON0 = CENTRE.lng * DEG;
-const KX = A * Math.cos(LAT0);
+let CENTRE = { lat: 12.9716, lng: 77.5946 };
+let NAME = 'Bengaluru';
+let LAT0 = CENTRE.lat * DEG, LON0 = CENTRE.lng * DEG;
+let KX = A * Math.cos(LAT0);
 
-export const CENTRE_Y = A * LAT0;
-export const PROJ4 = `+proj=eqc +lat_ts=${CENTRE.lat} +lat_0=0 +lon_0=${CENTRE.lng} +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs`;
-export const PRJ_WKT = `PROJCS["Bengaluru_EQC",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Equidistant_Cylindrical"],PARAMETER["False_Easting",0.0],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",${CENTRE.lng}],PARAMETER["Standard_Parallel_1",${CENTRE.lat}],UNIT["Meter",1.0]]`;
+export function setCentre(c: { lat: number; lng: number }, name: string) {
+  CENTRE = { lat: c.lat, lng: c.lng }; NAME = name;
+  LAT0 = CENTRE.lat * DEG; LON0 = CENTRE.lng * DEG; KX = A * Math.cos(LAT0);
+}
+
+export const centre = () => CENTRE;
+export const centreY = () => A * LAT0;
+export const proj4 = () => `+proj=eqc +lat_ts=${CENTRE.lat} +lat_0=0 +lon_0=${CENTRE.lng} +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs`;
+export const prjWkt = () => `PROJCS["${NAME}_EQC",GEOGCS["GCS_WGS_1984",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137.0,298.257223563]],PRIMEM["Greenwich",0.0],UNIT["Degree",0.0174532925199433]],PROJECTION["Equidistant_Cylindrical"],PARAMETER["False_Easting",0.0],PARAMETER["False_Northing",0.0],PARAMETER["Central_Meridian",${CENTRE.lng}],PARAMETER["Standard_Parallel_1",${CENTRE.lat}],UNIT["Meter",1.0]]`;
 
 export function toXY(lat: number, lng: number): [number, number] {
   return [(lng * DEG - LON0) * KX, (lat * DEG - LAT0) * A];

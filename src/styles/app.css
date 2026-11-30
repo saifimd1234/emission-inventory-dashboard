@@ -168,7 +168,7 @@ button, select, input { font-family: inherit; }
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
   gap: var(--space-5);
-  align-items: stretch;
+  align-items: start;
 }
 @media (max-width: 1040px) {
   .dashboard-sub-grid { grid-template-columns: 1fr; }
@@ -419,4 +419,184 @@ input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(-
   .aside.open { transform: translateX(0); visibility: visible; padding: var(--space-5) var(--space-4); box-shadow: var(--shadow-lg); }
   /* Closed, the drawer is out of view and out of the tab order. */
   .aside.closed { transform: translateX(-100%); visibility: hidden; padding: 0; width: 0; display: block; }
+}
+
+/* Dashboard copy of the QGIS map and its junction ranking. */
+.dash-grid-map { position: absolute; inset: 0; }
+.dash-grid-legend { width: min(300px, calc(100% - 24px)); bottom: 20px; }
+.dash-jn-list { max-height: calc(5 * 53px); overflow-y: auto; overscroll-behavior: contain; }
+/* Five rows of the cell × hour heatmap at a fixed height; the rest scroll. */
+.dash-heat-rows { max-height: calc(5 * 37px); overflow-y: auto; overscroll-behavior: contain; }
+.dash-heat-row { height: 34px; margin-top: 3px; }
+
+/* ── India overview: map with drill-down, city panel on the right ───────── */
+.india-grid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: var(--space-5); align-items: start; }
+@media (max-width: 1040px) { .india-grid { grid-template-columns: minmax(0, 1fr); } }
+.india-map-panel { display: flex; flex-direction: column; overflow: hidden; }
+.india-map-head {
+  display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap;
+  gap: 4px var(--space-4); padding: var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--color-rule);
+}
+.india-map { height: min(72vh, 680px); min-height: 420px; }
+.india-map-legend {
+  display: flex; flex-wrap: wrap; gap: 6px var(--space-5); padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--color-rule); font-size: 12px; color: var(--color-neutral-700);
+}
+.india-map-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.lg-dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; border: 1.5px solid #fff; box-shadow: 0 0 0 1px var(--color-neutral-300); }
+.lg-dot-lg { width: 12px; height: 12px; }
+.lg-dot-soon { background: #fff; border: 2px solid var(--color-neutral-600); box-shadow: none; }
+/* Smog haze over a map: dusty brown-grey clouds that drift and thicken while the
+   camera zooms in, never black. */
+.india-map-wrap { position: relative; }
+.haze { position: absolute; inset: 0; z-index: 1100; pointer-events: none; overflow: hidden; opacity: 0; transition: opacity .9s ease-in;
+  background: linear-gradient(180deg, rgba(178,158,122,.34), rgba(150,132,106,.46));
+  -webkit-backdrop-filter: blur(1.5px) saturate(.7); backdrop-filter: blur(1.5px) saturate(.7); }
+.haze.on { opacity: 1; }
+.haze:not(.on) { transition-duration: 1.4s; transition-timing-function: ease-out; }
+.haze i { position: absolute; width: 70%; height: 60%; border-radius: 50%; filter: blur(22px); will-change: transform;
+  background: radial-gradient(closest-side, rgba(160,136,100,.8), rgba(160,136,100,0)); animation: haze-drift 9s ease-in-out infinite alternate; }
+.haze i:nth-child(1) { left: -15%; top: -10%; }
+.haze i:nth-child(2) { right: -20%; top: 5%; background: radial-gradient(closest-side, rgba(134,120,104,.8), rgba(134,120,104,0)); animation-duration: 11s; animation-delay: -3s; }
+.haze i:nth-child(3) { left: 10%; bottom: -20%; background: radial-gradient(closest-side, rgba(184,156,106,.75), rgba(184,156,106,0)); animation-duration: 13s; animation-delay: -6s; }
+.haze i:nth-child(4) { right: -5%; bottom: -15%; width: 55%; animation-duration: 10s; animation-delay: -2s; }
+.haze i:nth-child(5) { left: 25%; top: 20%; width: 50%; background: radial-gradient(closest-side, rgba(146,130,112,.7), rgba(146,130,112,0)); animation-duration: 12s; animation-delay: -8s; }
+.haze i:nth-child(6) { left: -20%; top: 35%; width: 55%; height: 45%; background: radial-gradient(closest-side, rgba(170,146,104,.7), rgba(170,146,104,0)); animation-duration: 14s; animation-delay: -4s; }
+.haze i:nth-child(7) { right: 15%; top: -25%; width: 45%; height: 50%; background: radial-gradient(closest-side, rgba(126,114,100,.65), rgba(126,114,100,0)); animation-duration: 8s; animation-delay: -1s; }
+@keyframes haze-drift { from { transform: translate(-6%, -3%) scale(1); } to { transform: translate(9%, 5%) scale(1.18); } }
+@media (prefers-reduced-motion: reduce) { .haze i { animation: none; } }
+.india-alert-wrap { background: transparent; border: 0; }
+.india-alert { width: 20px; height: 20px; border-radius: 50%; background: #c8231b; color: #fff; font: 700 14px/20px var(--font-heading); text-align: center; border: 1.5px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.35); cursor: pointer; animation: india-alert-bob 1.6s ease-in-out infinite; }
+@keyframes india-alert-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .india-alert { animation: none; } }
+.lg-bar { width: 56px; height: 8px; border-radius: 4px; display: inline-block; }
+/* City markers on the India map: a soft glow that breathes in and out. */
+.india-glow { animation: india-glow 2.4s ease-in-out infinite; }
+@keyframes india-glow {
+  0%, 100% { filter: drop-shadow(0 0 2px var(--glow, #e0452b)); }
+  50% { filter: drop-shadow(0 0 9px var(--glow, #e0452b)); }
+}
+@media (prefers-reduced-motion: reduce) { .india-glow { animation: none; filter: drop-shadow(0 0 5px var(--glow, #e0452b)); } }
+.lg-line { width: 18px; height: 4px; border-radius: 2px; display: inline-block; }
+.lg-box { width: 14px; height: 10px; border: 1.5px dashed var(--color-ink); display: inline-block; }
+
+.crumbs { display: flex; align-items: baseline; gap: 6px; font: 600 15px/1.3 var(--font-heading); }
+.crumb-on { color: var(--color-text); }
+.crumb-sep { color: var(--color-neutral-500); font-weight: 400; }
+.crumb-link {
+  font: inherit; color: var(--color-accent); background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-accent-300);
+}
+.crumb-link:hover { text-decoration-color: currentColor; }
+.city-actions .crumb-link { font: 500 13px/1.3 var(--font-body); }
+
+.leaflet-tooltip.india-label {
+  font: 600 13px/1.2 var(--font-heading); color: var(--color-text); padding: 5px 8px;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-md); box-shadow: var(--shadow-sm);
+}
+.leaflet-tooltip.india-label span { display: block; font: 400 12px/1.3 var(--font-body); color: var(--color-neutral-600); margin-top: 2px; }
+.leaflet-tooltip.india-label::before { display: none; }
+.leaflet-tooltip.india-label-soon { font: 500 12px/1.2 var(--font-body); color: var(--color-neutral-700); padding: 3px 6px; background: rgba(255,255,255,.88); box-shadow: none; }
+.leaflet-tooltip.india-label-soon span { display: none; }
+
+.india-side { min-width: 0; }
+.city-card {
+  display: flex; flex-direction: column; gap: var(--space-3); width: 100%; text-align: left; cursor: pointer;
+  padding: var(--space-4); background: var(--color-surface); color: inherit; font: inherit;
+  border: 1px solid var(--color-divider); border-radius: var(--radius-lg);
+  transition: border-color .12s ease, box-shadow .12s ease;
+}
+.city-card:hover { border-color: var(--color-neutral-500); box-shadow: var(--shadow-sm); }
+.city-card:hover .city-card-go { color: var(--color-text); transform: translateX(2px); }
+.city-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.city-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); }
+.city-card-go { font-size: 18px; color: var(--color-neutral-500); transition: transform .12s ease, color .12s ease; }
+.city-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
+.city-stat-v { font: 600 20px/1.1 var(--font-heading); letter-spacing: -.01em; color: var(--color-text); font-variant-numeric: tabular-nums; }
+.mix-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 1px; background: #fff; }
+.mix-bar span { flex-basis: 0; min-width: 2px; }
+.mix-legend { display: flex; flex-wrap: wrap; gap: 2px 10px; margin-top: 6px; font-size: 12px; color: var(--color-neutral-600); }
+.mix-legend span { display: inline-flex; align-items: center; gap: 4px; font-variant-numeric: tabular-nums; }
+.mix-legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.soon-list { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.city-title { margin: 2px 0 4px; font: 600 26px/1.15 var(--font-heading); letter-spacing: -.02em; }
+.city-detail-stats {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-5);
+  margin-top: var(--space-5); padding-top: var(--space-5); border-top: 1px solid var(--color-rule);
+}
+.city-actions { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-6); }
+.city-actions .btn-primary { height: 38px; font-size: 14px; }
+.city-actions-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-2); }
+.city-actions-row .btn { padding: 0 8px; }
+@media (max-width: 560px) {
+  .india-map-head, .india-map-legend { padding-left: var(--space-4); padding-right: var(--space-4); }
+  .city-actions-row { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Basemap style picker, floating over the India map's top-right corner. */
+.india-style {
+  position: absolute; top: 10px; right: 10px; z-index: 1000; display: flex; flex-direction: column; align-items: stretch; gap: 6px;
+  padding: 6px 6px 6px 10px; max-width: calc(100% - 70px); background: rgba(255,255,255,.96); border: 1px solid var(--color-divider);
+  border-radius: var(--radius-md); box-shadow: var(--shadow-sm); font: 500 12px/1 var(--font-body); color: var(--color-neutral-700);
+}
+.india-style .field-select { min-width: 0; }
+.india-style-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.india-style-check { display: flex; align-items: center; gap: 6px; cursor: pointer; font-size: 11.5px; }
+.india-style-check input { accent-color: var(--color-ink); margin: 0; }
+.india-map-dark .leaflet-tooltip.india-label-soon { background: rgba(20,20,20,.78); color: #f2f2f2; border-color: transparent; }
+
+/* ── SAFAR inventory page ──────────────────────────────────────────────── */
+.safar-grid { image-rendering: crisp-edges; image-rendering: pixelated; }
+.safar-map { cursor: crosshair; }
+.safar-hover { position: absolute; right: 10px; bottom: 24px; z-index: 1000; min-width: 190px; max-width: 240px; padding: 8px 12px; background: rgba(255,255,255,.97); border: 1px solid var(--color-divider); border-radius: var(--radius-md); box-shadow: var(--shadow-md); pointer-events: none; }
+.safar-hover-row { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-neutral-700); line-height: 1.6; }
+.safar-hover-row i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.safar-hover-row b { margin-left: auto; font-weight: 600; color: var(--color-text); }
+.safar-main { display: flex; flex-direction: column; gap: var(--space-5); min-width: 0; }
+.safar-ramp { display: flex; flex-direction: column; gap: 4px; width: min(440px, 100%); }
+.safar-ramp-bar { display: block; height: 8px; border-radius: 2px; width: 100%; }
+.safar-ramp-ticks { display: flex; justify-content: space-between; font-size: 11px; color: var(--color-neutral-600); }
+.safar-code { font-size: 11px; word-break: break-all; }
+.safar-stack { display: flex; height: 10px; border-radius: 3px; overflow: hidden; gap: 1px; background: var(--color-rule); }
+.safar-stack span { min-width: 2px; }
+.safar-sectors { display: flex; flex-direction: column; gap: 2px; }
+.safar-sector { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 3px 0; }
+.safar-sector .gis-check { min-width: 0; }
+.safar-sector.off .gis-check span { color: var(--color-neutral-500); }
+.safar-sector .gis-tag { margin-left: 6px; }
+.safar-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; flex: none; }
+.safar-sector.off .safar-swatch { opacity: .35; }
+.safar-sector-v { font: 600 13px/1.2 var(--font-body); white-space: nowrap; text-align: right; }
+.safar-sector.off .safar-sector-v { color: var(--color-neutral-500); font-weight: 500; }
+.safar-sector-v small { display: inline-block; min-width: 38px; margin-left: 6px; font-weight: 500; font-size: 12px; color: var(--color-neutral-600); }
+.safar-total { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding-top: 8px; border-top: 1px solid var(--color-rule); font-size: 13px; }
+.safar-total b { font: 600 16px/1.2 var(--font-heading); white-space: nowrap; }
+.safar-total small { font: 500 12px var(--font-body); color: var(--color-neutral-600); }
+.tab:disabled { opacity: .45; cursor: not-allowed; }
+.safar-lower { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: var(--space-5); align-items: start; }
+.safar-bars { display: flex; flex-direction: column; gap: 6px; }
+.safar-bar { display: grid; grid-template-columns: 130px minmax(0, 1fr) 64px; align-items: center; gap: 8px; font-size: 12px; }
+.safar-bar i { display: block; height: 8px; background: var(--color-rule); border-radius: 2px; overflow: hidden; }
+.safar-bar i b { display: block; height: 100%; }
+.safar-bar.off { color: var(--color-neutral-500); }
+.safar-hotspots { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; counter-reset: hot; }
+.safar-hotspots li { counter-increment: hot; }
+.safar-hot { width: 100%; display: grid; grid-template-columns: 20px minmax(0, 1fr) 10px auto; align-items: center; gap: 8px; padding: 6px 8px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--color-text); font-size: 13px; text-align: left; cursor: pointer; }
+.safar-hot::before { content: counter(hot); font-size: 12px; color: var(--color-neutral-600); }
+.safar-hot:hover { background: var(--color-rule); }
+.safar-hot.on { background: var(--color-ink); color: #fff; }
+.safar-hot.on::before { color: rgba(255,255,255,.7); }
+.safar-hot i { width: 10px; height: 10px; border-radius: 50%; }
+.safar-hot b { font-weight: 600; white-space: nowrap; }
+.safar-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.safar-table th { font-size: 12px; font-weight: 500; color: var(--color-neutral-600); text-align: left; padding: 0 0 6px; }
+.safar-table th.r, .safar-table td.r { text-align: right; }
+.safar-table td { padding: 5px 0; border-top: 1px solid var(--color-rule); white-space: nowrap; }
+.safar-table-total td { font-weight: 600; border-top: 1px solid var(--color-neutral-400, var(--color-divider)); }
+.safar-steps { margin: 0 0 var(--space-3); padding-left: 18px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; line-height: 1.45; }
+@media (max-width: 768px) {
+  .safar-hover { display: none; }
+  .safar-bar { grid-template-columns: 100px minmax(0, 1fr) 60px; }
 }

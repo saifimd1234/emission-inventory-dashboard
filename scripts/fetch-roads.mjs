@@ -1,21 +1,28 @@
-/* Fetch the Bengaluru major-road network from OpenStreetMap (Overpass API)
+/* Fetch a city's major-road network from OpenStreetMap (Overpass API)
    and write a compact file the GIS page loads at runtime.
 
    Coverage is a 60 km × 60 km box around the city centre, which is the
    largest domain the grid slider allows. Road data © OpenStreetMap
    contributors, ODbL.
 
-   Output: public/data/bengaluru-roads.json
+   Output: public/data/<city>-roads.json
      { centre, bbox, classes: [...], ways: [[code, [lat,lng, lat,lng, ...] * 1e5 ints, name, ref?]] }
    ref is the OSM route reference (NH44, SH35, MDR 3, …) when the way has one;
    the TomTom page classifies national, state/district and other roads by it.
 
-   Usage: npm run fetch-roads */
+   Usage: npm run fetch-roads -- bengaluru   (or delhi; default bengaluru).
+   The centres must match src/data/cities.ts. */
 import { writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const CENTRE = { lat: 12.9716, lng: 77.5946 };
+const CENTRES = {
+  bengaluru: { lat: 12.9716, lng: 77.5946 },
+  delhi: { lat: 28.6139, lng: 77.2090 }
+};
+const CITY = (process.argv[2] || 'bengaluru').toLowerCase();
+const CENTRE = CENTRES[CITY];
+if (!CENTRE) throw new Error(`Unknown city "${CITY}". Known: ${Object.keys(CENTRES).join(', ')}`);
 const HALF_KM = 30;
 const CLASSES = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'];
 
@@ -110,7 +117,7 @@ for (const el of data.elements || []) {
 }
 
 const out = { source: 'OpenStreetMap contributors, ODbL', fetched: new Date().toISOString(), centre: CENTRE, bbox, classes: CLASSES, ways };
-const file = resolve(dirname(fileURLToPath(import.meta.url)), '../public/data/bengaluru-roads.json');
+const file = resolve(dirname(fileURLToPath(import.meta.url)), `../public/data/${CITY}-roads.json`);
 mkdirSync(dirname(file), { recursive: true });
 writeFileSync(file, JSON.stringify(out));
 console.log(`Wrote ${ways.length} ways, ${vertices} vertices → ${file}`);

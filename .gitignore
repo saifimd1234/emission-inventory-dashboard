@@ -10,3 +10,6 @@ dist/
 
 # taste-skill working files
 .taste-skill/
+
+# Raw source data (SAFAR workbooks, concept notes, screenshots): kept local
+data/

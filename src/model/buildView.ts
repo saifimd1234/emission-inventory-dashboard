@@ -6,8 +6,9 @@ import * as V from '../data/inventoryData';
 import { conv, emit, fleet, mass, NO_CLASS_TRAFFIC, NO_LEVERS, type ClassTraffic, type Levers, type Transfer, type Unit } from './inventory';
 import type { ClassKey, SpeciesKey } from '../data/emissionData';
 import type { StageKey } from '../data/inventoryData';
+import { CITIES, DEFAULT_CITY, type CityId } from '../data/cities';
 
-export type NavKey = 'dashboard' | 'levers' | 'ef' | 'activity' | 'gis' | 'traffic';
+export type NavKey = 'india' | 'dashboard' | 'levers' | 'ef' | 'activity' | 'gis' | 'traffic' | 'safar';
 
 export interface AppState {
   nav: NavKey;
@@ -23,28 +24,42 @@ export interface AppState {
   txSeq: number;
   burdenStage: StageKey;
   now: number;
-  city: string;
+  city: CityId;
+  focus: boolean;  /* India map drilled into state.city */
   hourOverride: number | null;
   date: string | null;
   matrixSort: 'emission' | 'number';
 }
 
 export const initialState: AppState = {
-  nav: 'dashboard', sidebarOpen: true,
-  species: 'pm25', unit: 'hr', view: 'matrix', selected: 'csb',
+  nav: 'india', sidebarOpen: true, focus: false,
+  species: 'pm25', unit: 'hr', view: 'matrix', selected: CITIES[DEFAULT_CITY].defaultJunction,
   levers: { ...NO_LEVERS }, classTraffic: { ...NO_CLASS_TRAFFIC }, transfers: [], txClass: '2w', txSeq: 1,
-  burdenStage: 'pre', now: Date.now(), city: 'orr', hourOverride: null, date: null,
+  burdenStage: 'pre', now: Date.now(), city: DEFAULT_CITY, hourOverride: null, date: null,
   matrixSort: 'emission'
 };
 
+/* {city} in a blurb is replaced with the selected city's name (pageInfo). */
 export const PAGES: Record<NavKey, { label: string; title: string; blurb: string }> = {
+  india: { label: 'India overview', title: 'India overview', blurb: 'Every city the dashboard covers, on one map. Pick a city to drill down to its corridor, emission grid and live traffic.' },
   dashboard: { label: 'Dashboard', title: 'Dashboard', blurb: 'The corridor at a glance: headline totals, which sources carry the mass, and where it lands.' },
   levers: { label: 'Control levers', title: 'Control levers', blurb: 'Move a lever and the model re-runs. Source apportionment on the right follows the scenario.' },
-  gis: { label: 'QGIS map', title: 'City emission grid', blurb: 'Road network and junction emissions gridded over Bengaluru, with a dispersion kernel so the load fades out from each source.' },
-  traffic: { label: 'TomTom traffic', title: 'Traffic emission by road type', blurb: 'Live TomTom traffic over Bengaluru: vehicle-km of each type × emission factor, cell by cell from each cell\'s own traffic, then added up over the area and split across national highways, state and district highways and other roads.' },
+  gis: { label: 'QGIS map', title: 'City emission grid', blurb: 'Road network and junction emissions gridded over {city}, with a dispersion kernel so the load fades out from each source.' },
+  traffic: { label: 'TomTom traffic', title: 'Traffic emission by road type', blurb: 'Live TomTom traffic over {city}: vehicle-km of each type × emission factor, cell by cell from each cell\'s own traffic, then added up over the area and split across national highways, state and district highways and other roads.' },
+  safar: { label: 'SAFAR inventory', title: 'SAFAR gridded emission inventory', blurb: 'All-sector PM2.5 and PM10 emissions for 2018 from SAFAR: India on a 10 km grid and Delhi NCR on a 400 m grid. Switch sectors off to see what is left, or scale transport to preview a live traffic feed.' },
   ef: { label: 'Emission factors', title: 'Emission factors in force', blurb: 'Constants: fleet-weighted factors in g/km and the engine-stage multipliers applied to them.' },
   activity: { label: 'Activity data', title: 'Activity data and assumptions', blurb: 'Constants: counted activity, assumed distances, and the assumptions behind both.' }
 };
+
+/* Switching city: point the junction selection at the new corridor and drop
+   engine conversions, which are absolute vehicle numbers for one corridor. */
+export const cityPatch = (city: CityId): Partial<AppState> =>
+  ({ city, selected: CITIES[city].defaultJunction, transfers: [] });
+
+export function pageInfo(nav: NavKey, city: CityId) {
+  const p = PAGES[nav];
+  return { ...p, blurb: p.blurb.replace('{city}', CITIES[city].name) };
+}
 
 export const RAMP = ['#e9f5d5', '#a9dd7c', '#5fbe4f', '#f2c53d', '#ee8b2b', '#d8412f', '#7b1418'];
 export const CATPALETTE = ['#7b1418', '#b9483b', '#c9822c', '#3f7d54', '#3f6e91', '#6a4c93'];
@@ -367,7 +382,7 @@ export function buildView(state: AppState, setState: Set) {
     speciesLabel: spec.label, unitLabel,
     selectedName: (D.junctions.find(j => j.id === state.selected) || { name: 'none' }).name,
     speciesNote: spec.label + ' — ' + spec.plain.charAt(0).toLowerCase() + spec.plain.slice(1) + '.',
-    runId: 'ORR-' + pad(hr) + '-D' + String(dMax),
+    runId: state.city.toUpperCase() + '-' + pad(hr) + '-D' + String(dMax),
     leverStatus: on ? 'Levers active — dashboard and constants reflect the scenario.' : 'Levers at baseline. Nothing is saved between sessions.',
     corridorKmLabel: V.corridorKm.toFixed(1) + ' km',
     apportionMeta: 'Six classes · ' + unitLabel + ' · share of counted vehicles against share of mass',

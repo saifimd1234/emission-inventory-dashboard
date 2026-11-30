@@ -3,6 +3,8 @@
    footprint (TomTom flow tiles, HERE flow, Mapbox traffic tiles, Google
    probe routes), keeps every response for the session, and answers compute /
    inspect / road requests against the snapshot. */
+import { selectCity } from '../data/selectCity';
+import type { CityId } from '../data/cities';
 import { TrafficEngine, type RoadsFile, type TileSegs, type TrafficParams } from './engine';
 import { FatalError, planJobs, type Part } from './providers';
 import { SOURCE, type SourceId } from './sources';
@@ -10,7 +12,7 @@ import { FETCH_CONCURRENCY } from './params';
 
 type Bounds = [[number, number], [number, number]];
 type Msg =
-  | { type: 'load'; reqId: number; need: { id: SourceId; key: string }[]; z: number; tiles: [number, number][]; bounds: Bounds; refresh: boolean; roadsUrl: string }
+  | { type: 'load'; reqId: number; need: { id: SourceId; key: string }[]; z: number; tiles: [number, number][]; bounds: Bounds; refresh: boolean; roadsUrl: string; city: CityId }
   | { type: 'compute'; reqId: number; params: TrafficParams }
   | { type: 'inspect'; row: number; col: number }
   | { type: 'road'; lat: number; lng: number };
@@ -34,6 +36,7 @@ let roads: Promise<void> | null = null;
 
 async function load(m: Extract<Msg, { type: 'load' }>) {
   latestLoad = m.reqId;
+  selectCity(m.city);
   roads ??= fetch(m.roadsUrl).then(r => {
     if (!r.ok) throw new Error('road network ' + r.status);
     return r.json() as Promise<RoadsFile>;

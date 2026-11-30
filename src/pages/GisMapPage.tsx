@@ -1,59 +1,52 @@
 /* City emission grid — the road network and tracked junctions gridded over
-   Bengaluru, with a dispersion kernel, the control levers, and live grid
+   the selected city, with a dispersion kernel, the control levers, and live grid
    geometry controls. */
+import { CITIES } from '../data/cities';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { SetState } from '../App';
 import Slider from '../components/Slider';
+import AlertNote from '../components/AlertNote';
+import Haze, { useArrivalHaze } from '../components/Haze';
 import { Check, Row, Tile } from '../components/PanelBits';
 import ClassTrafficLevers from '../components/ClassTrafficLevers';
-import { classes, diurnal, species as SPECIES, type ClassKey } from '../data/emissionData';
+import { classes, diurnal, species as SPECIES } from '../data/emissionData';
 import { CATPALETTE, type AppState, type View } from '../model/buildView';
-import { fleet, fleetEF, NO_LEVERS } from '../model/inventory';
+import { fleet, NO_LEVERS } from '../model/inventory';
 import {
   CELL_SIZES, CLASS_KEYS, DISPERSION_MULT, DOMAIN_MAX_KM, DOMAIN_MIN_KM, JUNCTION, LINK_FACTOR,
   MAX_CELLS_PER_SIDE, RAMP_STOPS, ROAD_CLASSES, ROAD_SPLIT, STOP_GO, WIND_TAIL_M_PER_MS
 } from '../gis/params';
 import { MapController, type HoverInfo, type JunctionView } from '../gis/mapController';
 import type {
-  Appearance, Baseline, CompareRow, ComputeResult, Display, InspectResult, JunctionPaint, Layer, ModelParams, Vehicle, ViewParams
+  AreaStats, Baseline, CompareRow, ComputeResult, InspectResult, JunctionPaint, Layer, ModelParams, Vehicle, ViewParams
 } from '../gis/engine';
 import { DIVERGING_STOPS, type ScaleMode } from '../gis/colorScale';
+import { DEFAULTS, gridBaseline, gridModel, gridView, saveSettings, savedSettings, type Settings, type SideTab } from '../gis/settings';
 import { download, fmtChange, fmtG, fmtInt, fmtPct, toAsc } from '../gis/format';
-import { PRJ_WKT, PROJ4, toXY } from '../gis/projection';
-
-type SideTab = 'scenario' | 'map' | 'spread';
-
-interface Settings {
-  domainKm: number; cellM: number; vehicle: Vehicle; layer: Layer; scale: ScaleMode;
-  perKm2: boolean; lockScale: boolean; opacity: number;
-  sigmaM: number; localShare: number; windSpeed: number; windDir: number; congestion: number;
-  roadsOn: boolean; junctionsOn: boolean;
-  showRoads: boolean; showGrid: boolean; showJunctions: boolean; applyLevers: boolean;
-  display: Display; appearance: Appearance; smoothness: number; tab: SideTab;
-}
-
-const DEFAULTS: Settings = {
-  domainKm: 40, cellM: 200, vehicle: 'all', layer: 'dispersed', scale: 'log',
-  perKm2: false, lockScale: true, opacity: 0.82,
-  sigmaM: 400, localShare: 0.35, windSpeed: 0, windDir: 240, congestion: 1,
-  roadsOn: true, junctionsOn: true,
-  showRoads: true, showGrid: true, showJunctions: true, applyLevers: true,
-  display: 'load', appearance: 'grid', smoothness: 0.4, tab: 'scenario'
-};
-
-/* Survives leaving the page and coming back. */
-let saved: Settings = DEFAULTS;
+import { prjWkt, proj4, toXY } from '../gis/projection';
 
 type ResultMeta = Omit<ComputeResult, 'values' | 'rgba' | 'baseValues'>;
+type Bounds = [[number, number], [number, number]];
+/* A drawn box mapped onto the grid's cell range; null if it misses the grid. */
+function boxCells(b: Bounds | null, g: { n: number; cell: number; xmin: number; ymax: number } | undefined): [number, number, number, number] | null {
+  if (!b || !g) return null;
+  const [x0, y1] = toXY(b[1][0], b[0][1]), [x1, y0] = toXY(b[0][0], b[1][1]);
+  const c0 = Math.floor((x0 - g.xmin) / g.cell), c1 = Math.floor((x1 - g.xmin) / g.cell);
+  const r0 = Math.floor((g.ymax - y1) / g.cell), r1 = Math.floor((g.ymax - y0) / g.cell);
+  if (c1 < 0 || r1 < 0 || c0 >= g.n || r0 >= g.n) return null;
+  const cl = (i: number) => Math.max(0, Math.min(g.n - 1, i));
+  return [cl(r0), cl(c0), cl(r1), cl(c1)];
+}
 const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
 const COMPARE_SIZES = [50, 100, 200, 300, 500, 1000];
 /* The legend bar draws the map's colour scale, so it is a gradient by necessity. */
 const gradient = (stops: [number, string][]) => 'linear-gradient(90deg,' + stops.map(([t, c]) => `${c} ${t * 100}%`).join(',') + ')'; // taste-skill-ignore
-const deltaClass = (x: number | null | undefined) => x == null || Math.abs(x) < 0.0005 ? 'delta' : x < 0 ? 'delta good' : 'delta bad';
+export const deltaClass = (x: number | null | undefined) => x == null || Math.abs(x) < 0.0005 ? 'delta' : x < 0 ? 'delta good' : 'delta bad';
 
 export default function GisMapPage({ state, setState, v }: { state: AppState; setState: SetState; v: View }) {
-  const [s, setS] = useState<Settings>(saved);
-  const set = (patch: Partial<Settings>) => setS(prev => (saved = { ...prev, ...patch }));
+  const city = CITIES[state.city];
+  const [s, setS] = useState<Settings>(savedSettings);
+  const set = (patch: Partial<Settings>) => setS(prev => saveSettings({ ...prev, ...patch }));
 
   const mapEl = useRef<HTMLDivElement>(null);
   const ctrl = useRef<MapController | null>(null);
@@ -68,6 +61,7 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
   const pickJunction = useRef<(id: string) => void>(() => {});
   const compareKeyRef = useRef('');
 
+  const arrival = useArrivalHaze();
   const [junctions, setJunctions] = useState<JunctionView[]>([]);
   const [result, setResult] = useState<ResultMeta | null>(null);
   const [busy, setBusy] = useState(true);
@@ -76,6 +70,10 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
   const [inspect, setInspect] = useState<InspectResult | null>(null);
   const [compare, setCompare] = useState<{ rows: CompareRow[] } | null>(null);
   const [comparing, setComparing] = useState(false);
+  const [area, setArea] = useState<Bounds | null>(null);
+  const [drawing, setDrawing] = useState(false);
+  const [areaStats, setAreaStats] = useState<AreaStats | null>(null);
+  const [legendOpen, setLegendOpen] = useState(true);
 
   const spec = SPECIES.find(x => x.key === state.species)!;
   const unitSuffix = s.perKm2 ? '/km²·hr' : '/hr';
@@ -88,29 +86,9 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
 
   /* ── model inputs ─────────────────────────────────────────────────── */
   const baseFleet = useMemo(() => fleet(NO_LEVERS), []);
-  const model: ModelParams = useMemo(() => {
-    const fl = s.applyLevers ? v.scenFleet : baseFleet;
-    const ef = {} as Record<ClassKey, number>, classScale = {} as Record<ClassKey, number>;
-    CLASS_KEYS.forEach(c => {
-      ef[c] = fleetEF(fl, c, state.species);
-      classScale[c] = fl[c].count / classes.find(k => k.key === c)!.count;
-    });
-    return {
-      domainKm: s.domainKm, cellM: s.cellM, species: state.species, vehicle: s.vehicle, ef, classScale,
-      hourFactor: diurnal[v.hr] / 100, congestion: s.congestion, sigmaM: s.sigmaM,
-      windSpeed: s.windSpeed, windDir: s.windDir, localShare: s.localShare, layer: s.layer,
-      roads: s.roadsOn, junctions: s.junctionsOn
-    };
-  }, [s, state.species, v.hr, v.scenFleet, baseFleet]);
-  const baseline: Baseline | null = useMemo(() => {
-    if (!scenarioOn) return null;
-    const ef = {} as Record<ClassKey, number>, classScale = {} as Record<ClassKey, number>;
-    CLASS_KEYS.forEach(c => { ef[c] = fleetEF(baseFleet, c, state.species); classScale[c] = 1; });
-    return { ef, classScale };
-  }, [scenarioOn, state.species, baseFleet]);
-  const viewP: ViewParams = useMemo(() => ({
-    scale: s.scale, perKm2: s.perKm2, lockScale: s.lockScale, display: s.display, appearance: s.appearance, smoothness: s.smoothness
-  }), [s.scale, s.perKm2, s.lockScale, s.display, s.appearance, s.smoothness]);
+  const model: ModelParams = useMemo(() => gridModel(s, state.species, v.hr, v.scenFleet, baseFleet), [s, state.species, v.hr, v.scenFleet, baseFleet]);
+  const baseline: Baseline | null = useMemo(() => gridBaseline(scenarioOn, state.species, baseFleet), [scenarioOn, state.species, baseFleet]);
+  const viewP: ViewParams = useMemo(() => gridView(s), [s.scale, s.perKm2, s.lockScale, s.display, s.appearance, s.smoothness]);
   const runKey = JSON.stringify([model, baseline, viewP]);
 
   labelRef.current = p => `${fv(p.value)} in its cell` + (p.change != null ? ` · ${fmtChange(p.change)} vs no levers` : '') + ` · ${fmtG(p.term)}/hr junction term`;
@@ -158,6 +136,8 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
         }
       } else if (m.type === 'inspect') {
         setInspect(m.result);
+      } else if (m.type === 'area') {
+        setAreaStats(m.result);
       } else if (m.type === 'compare') {
         setCompare({ rows: m.rows });
         setComparing(false);
@@ -166,10 +146,10 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
       }
     };
     const base = new URL(import.meta.env.BASE_URL, window.location.href);
-    w.postMessage({ type: 'init', roadsUrl: new URL('data/bengaluru-roads.json', base).href, junctionsUrl: new URL('data/junctions.json', base).href });
-    fetch(new URL('data/bengaluru-roads.json', base).href).then(r => r.json()).then(d => ctrl.current === c && c.setRoads(d.ways)).catch(() => {});
+    w.postMessage({ type: 'init', city: city.id, roadsUrl: new URL(city.roadsFile, base).href, junctionsUrl: new URL(city.junctionsFile, base).href });
+    fetch(new URL(city.roadsFile, base).href).then(r => r.json()).then(d => ctrl.current === c && c.setRoads(d.ways)).catch(() => {});
 
-    return () => { w.terminate(); c.destroy(); ctrl.current = null; worker.current = null; };
+    return () => { c.cancelDraw?.(); w.terminate(); c.destroy(); ctrl.current = null; worker.current = null; };
   }, []);
 
   /* ── recompute on any input change ────────────────────────────────── */
@@ -183,6 +163,7 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
   }, [runKey]);
 
   useEffect(() => { ctrl.current?.setOpacity(s.opacity); }, [s.opacity]);
+  useEffect(() => { ctrl.current?.setArea(area); }, [area]);
   useEffect(() => { ctrl.current?.setVisibility({ roads: s.showRoads, grid: s.showGrid, junctions: s.showJunctions }); }, [s.showRoads, s.showGrid, s.showJunctions]);
 
   pickJunction.current = (id: string) => {
@@ -208,6 +189,25 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
 
   /* ── derived display ──────────────────────────────────────────────── */
   const geom = result?.geom;
+  const areaBox = useMemo(() => boxCells(area, geom), [area, geom]);
+  const areaKey = areaBox ? areaBox.join(',') : '';
+  /* Area totals follow every run, so they track the levers and the hour. */
+  useEffect(() => {
+    if (!areaBox) { setAreaStats(null); return; }
+    worker.current?.postMessage({ type: 'area', reqId: 0, area: areaBox });
+  }, [areaKey, result]);
+  const startDraw = () => {
+    setDrawing(true);
+    ctrl.current?.drawBox(b => { setDrawing(false); if (b) setArea(b); });
+  };
+  const clearArea = () => { ctrl.current?.cancelDraw?.(); setArea(null); };
+  const inspectCell = (row: number, col: number) => {
+    selJ.current = null; setSelectedJ(null);
+    selCell.current = [row, col];
+    ctrl.current?.selectCell(row, col);
+    worker.current?.postMessage({ type: 'inspect', reqId: 0, row, col });
+    if (lastRes.current) ctrl.current?.paintJunctions(lastRes.current, null, labelRef.current);
+  };
   const requestedN = Math.round(s.domainKm * 1000 / s.cellM);
   const capped = requestedN > MAX_CELLS_PER_SIDE;
   const cellIdx = Math.max(0, CELL_SIZES.indexOf(s.cellM));
@@ -245,9 +245,9 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
   const exportAsc = () => {
     const c = ctrl.current;
     if (!c?.values || !c.geom) return;
-    const tag = `bengaluru_${state.species}_${s.vehicle}_${s.layer}_${c.geom.cell}m${s.perKm2 ? '_km2' : ''}`;
+    const tag = `${city.slug}_${state.species}_${s.vehicle}_${s.layer}_${c.geom.cell}m${s.perKm2 ? '_km2' : ''}`;
     download(tag + '.asc', toAsc(c.values, c.geom));
-    download(tag + '.prj', PRJ_WKT);
+    download(tag + '.prj', prjWkt());
   };
   const exportJunctions = () => {
     if (!result) return;
@@ -270,7 +270,7 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
         };
       })
     };
-    download('bengaluru_junctions.geojson', JSON.stringify(fc), 'application/geo+json');
+    download(`${city.slug}_junctions.geojson`, JSON.stringify(fc), 'application/geo+json');
   };
 
   return (
@@ -320,6 +320,13 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
             )}
           </div>
         </div>
+        <div className="gis-field">
+          <span className="eyebrow">Area</span>
+          <div className="seg-row">
+            <button type="button" className={'tab' + (!area && !drawing ? ' on' : '')} onClick={clearArea}>Whole grid</button>
+            <button type="button" className={'tab' + (area || drawing ? ' on' : '')} onClick={startDraw} disabled={drawing}>{area ? 'Redraw area' : 'Draw an area'}</button>
+          </div>
+        </div>
         <div className="gis-status" role="status">
           <span className={'gis-dot' + (busy ? ' busy' : error ? ' err' : '')} />
           {error ? error : busy ? 'Computing grid…' : geom ? `${fmtInt(geom.n)} × ${fmtInt(geom.n)} cells${smooth ? ', smoothed' : ''} · ${result!.ms} ms` : 'Loading road network…'}
@@ -330,10 +337,15 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
         {/* map */}
         <div className="blueprint gis-map-card">
           <div ref={mapEl} className="gis-map" />
+          <Haze on={arrival.on} arriving={arrival.arriving} />
+          {drawing && <div className="tt-draw-hint">Drag on the map to draw the area <button type="button" className="tab tab-xs" onClick={() => ctrl.current?.cancelDraw?.()}>Cancel</button></div>}
 
-          <div className="gis-legend">
-            <div className="gis-legend-title">
-              {spec.label} · {vehicleName} · {changeView ? 'change in ' + layerName : layerName}{!changeView && scenarioOn ? ' · with levers' : ''}
+          <div className={'gis-legend gis-legend-sm' + (legendOpen ? '' : ' closed')}>
+            <div className="gis-legend-head">
+              <div className="gis-legend-title">
+                {spec.label} · {vehicleName} · {changeView ? 'change in ' + layerName : layerName}{!changeView && scenarioOn ? ' · with levers' : ''}
+              </div>
+              <button type="button" className="gis-legend-toggle" aria-expanded={legendOpen} aria-label={legendOpen ? 'Collapse legend' : 'Expand legend'} onClick={() => setLegendOpen(o => !o)}>{legendOpen ? '−' : '+'}</button>
             </div>
             <div className="gis-legend-bar" style={{ background: gradient(changeView ? DIVERGING_STOPS : RAMP_STOPS) }} />
             <div className="gis-legend-ticks">
@@ -355,7 +367,9 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
               <span><i className="gis-key-jn" /> Tracked junction</span>
               {s.showRoads && <span><i className="gis-key-road" /> Road network</span>}
               {!smooth && <span><i className="gis-key-frame" /> Grid domain</span>}
+              {area && <span><i className="tt-key-area" /> Drawn area</span>}
             </div>
+            <AlertNote junctions={result?.junctions} names={junctions} />
           </div>
 
           <HoverBox register={fn => { hoverSink.current = fn; }} fmt={fv} />
@@ -490,11 +504,17 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
                 <Slider label="Junction congestion" value={s.congestion} min={0.5} max={3} step={0.1} onChange={x => set({ congestion: x })} />
               </Row>
               <p className="small pretty" style={{ margin: 0 }}>Hour {hourLabel}, diurnal index {diurnal[v.hr]}. Change the hour in the header.</p>
-              <button type="button" className="tab tab-xs" style={{ alignSelf: 'flex-start' }} onClick={() => { saved = DEFAULTS; setS(DEFAULTS); }}>Reset map settings</button>
+              <button type="button" className="tab tab-xs" style={{ alignSelf: 'flex-start' }} onClick={() => setS(saveSettings(DEFAULTS))}>Reset map settings</button>
             </section>
           )}
         </div>
       </div>
+
+      {area && (
+        <AreaPanel stats={areaStats} missed={!!geom && !areaBox} perKm2={s.perKm2} cellM={geom?.cell || s.cellM} scenarioOn={scenarioOn}
+          label={`${spec.label} · ${vehicleName} · ${layerName}`} nameById={nameById}
+          onInspect={inspectCell} onPickJunction={id => pickJunction.current(id)} onRedraw={startDraw} onClear={clearArea} />
+      )}
 
       <div className="gis-pair">
         <div className="gis-col">
@@ -560,7 +580,7 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
                 return (
                   <tr key={r.id} className={r.id === selectedJ ? 'on' : ''} onClick={() => pickJunction.current(r.id)}>
                     <td><span className="gis-sw" style={{ background: r.color }} /></td>
-                    <td><span className="hd" style={{ fontSize: 12.5 }}>{j?.name}</span>{j?.corridor && <span className="gis-tag">ORR</span>}</td>
+                    <td><span className="hd" style={{ fontSize: 12.5 }}>{j?.name}</span>{j?.corridor && <span className="gis-tag">{city.corridor.tag}</span>}</td>
                     <td className="r">{j ? fmtInt(j.veh) : ''}</td>
                     <td className="r">{j ? (j.heavy * 100).toFixed(1) + '%' : ''}</td>
                     <td className="r small">{r.row}, {r.col}</td>
@@ -585,7 +605,7 @@ export default function GisMapPage({ state, setState, v }: { state: AppState; se
 
 /* ── pieces ──────────────────────────────────────────────────────────── */
 
-function HoverBox({ register, fmt }: { register: (fn: (h: HoverInfo | null) => void) => void; fmt: (v: number) => string }) {
+export function HoverBox({ register, fmt }: { register: (fn: (h: HoverInfo | null) => void) => void; fmt: (v: number) => string }) {
   const [h, setH] = useState<HoverInfo | null>(null);
   useEffect(() => { register(setH); }, [register]);
   if (!h) return null;
@@ -597,6 +617,49 @@ function HoverBox({ register, fmt }: { register: (fn: (h: HoverInfo | null) => v
       {change != null && <div className={deltaClass(change)}>{fmtChange(change)} vs no levers</div>}
       <div className="small">{h.lat.toFixed(5)}° N, {h.lng.toFixed(5)}° E</div>
     </div>
+  );
+}
+
+function AreaPanel({ stats, missed, perKm2, cellM, scenarioOn, label, nameById, onInspect, onPickJunction, onRedraw, onClear }: {
+  stats: AreaStats | null; missed: boolean; perKm2: boolean; cellM: number; scenarioOn: boolean; label: string;
+  nameById: (id: string) => string; onInspect: (row: number, col: number) => void; onPickJunction: (id: string) => void;
+  onRedraw: () => void; onClear: () => void;
+}) {
+  const cellKm2 = (cellM / 1000) ** 2;
+  const chg = (a: number, b: number | undefined) => b ? a / b - 1 : null;
+  const b = stats?.base;
+  const peakU = perKm2 ? '/km²·hr' : '/hr';
+  const peakV = (x: number) => perKm2 ? x / cellKm2 : x;
+  return (
+    <section className="blueprint panel">
+      <div className="panel-head">
+        <h4>Drawn area</h4>
+        <span className="meta">{label}{stats ? ` · ${stats.r1 - stats.r0 + 1} × ${stats.c1 - stats.c0 + 1} cells` : ''}{scenarioOn ? ' · with levers' : ''}</span>
+        <div className="gis-area-actions">
+          <button type="button" className="tab tab-xs" onClick={onRedraw}>Redraw</button>
+          <button type="button" className="tab tab-xs" onClick={onClear}>Clear</button>
+        </div>
+      </div>
+      {missed ? <p className="gis-warn">The drawn area is outside the grid. Redraw it over the coloured cells.</p>
+        : !stats ? <p className="meta">Adding up the area…</p> : (
+        <>
+          <div className="gis-tiles gis-tiles-4">
+            <Tile k="Area" v={stats.km2 < 10 ? stats.km2.toFixed(2) : stats.km2.toFixed(1)} u="km²" sub={`${fmtInt(stats.cells)} cells of ${cellM} m`} />
+            <Tile k="Emitted in the area" v={fmtG(stats.emitted)} u="/hr"
+              sub={b ? `${fmtChange(chg(stats.emitted, b.emitted))} vs no levers` : `${fmtPct(stats.gridEmitted ? stats.emitted / stats.gridEmitted : 0)} of the grid's emission`} />
+            <Tile k="Load over the area" v={fmtG(stats.load)} u="/hr"
+              sub={b ? `${fmtChange(chg(stats.load, b.load))} vs no levers` : `${fmtG(stats.km2 ? stats.load / stats.km2 : 0)}/km²·hr on average`} />
+            <Tile k="Busiest cell in the area" v={fmtG(peakV(stats.peak))} u={peakU}
+              sub={b ? `${fmtChange(chg(stats.peak, b.peak))} vs no levers` : `row ${stats.peakRow}, col ${stats.peakCol}`} />
+          </div>
+          <div className="gis-area-foot">
+            <button type="button" className="tab tab-xs" onClick={() => onInspect(stats.peakRow, stats.peakCol)}>Inspect the busiest cell</button>
+            <span className="small">{stats.junctions.length ? `${stats.junctions.length} tracked junction${stats.junctions.length === 1 ? '' : 's'} inside:` : 'No tracked junction inside the area.'}</span>
+            {stats.junctions.map(id => <button key={id} type="button" className="gis-tag gis-tag-btn" onClick={() => onPickJunction(id)}>{nameById(id)}</button>)}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -643,17 +706,26 @@ function Inspector({ r, vehicle, fv, perKm2, cellM, layer }: { r: InspectResult;
         <span>By vehicle class</span>
         <span className="gis-insp-legend"><i style={{ background: '#5d5d60' }} /> road <i className="hatch" /> junction</span>
       </div>
-      {rows.map(x => (
-        <div key={x.key} className={'gis-insp-row' + (x.active ? '' : ' dim')}>
-          <span className="swatch" style={{ background: x.color }} />
-          <span className="gis-insp-name">{x.name}</span>
-          <span className="gis-insp-bar">
-            <i style={{ width: (x.road / max * 100) + '%', background: x.color }} />
-            <i className="hatch" style={{ width: (x.junction / max * 100) + '%', color: x.color }} />
-          </span>
-          <span className="r gis-insp-val">{fmtG(x.road + x.junction)}</span>
-        </div>
-      ))}
+      {rows.map(x => {
+        const sum = x.road + x.junction;
+        return (
+          <div key={x.key} className={'gis-insp-row' + (x.active ? '' : ' dim')} tabIndex={0}
+            aria-label={`${x.name}: road ${fmtG(x.road)}${unit}, junction ${fmtG(x.junction)}${unit}`}>
+            <span className="swatch" style={{ background: x.color }} />
+            <span className="gis-insp-name">{x.name}</span>
+            <span className="gis-insp-bar">
+              <i style={{ width: (x.road / max * 100) + '%', background: x.color }} />
+              <i className="hatch" style={{ width: (x.junction / max * 100) + '%', color: x.color }} />
+            </span>
+            <span className="r gis-insp-val">{fmtG(sum)}</span>
+            {/* On hover: the class total split into its road and junction parts. */}
+            <span className="gis-insp-tip" aria-hidden="true">
+              <span><i style={{ background: x.color }} />Road <b>{fmtG(x.road)}</b>{unit} · {fmtPct(sum ? x.road / sum : 0)}</span>
+              <span><i className="hatch" style={{ color: x.color }} />Junction <b>{fmtG(x.junction)}</b>{unit} · {fmtPct(sum ? x.junction / sum : 0)}</span>
+            </span>
+          </div>
+        );
+      })}
       <div className="small pretty" style={{ marginTop: 6 }}>
         {vehicle === 'all' ? 'Shares from a kernel-weighted sum over the neighbourhood, scaled to this cell’s load. The wind tail is not split out.' : `Map shows ${classes.find(c => c.key === vehicle)?.name} only (${fv(shown)}); other classes are dimmed for comparison, on the same scale.`}
       </div>
@@ -804,7 +876,7 @@ function Method({ sigmaEff, speciesLabel, species, onExportAsc, onExportJunction
         <div>
           <div className="kicker">Open this grid in QGIS</div>
           <p className="meta pretty" style={{ margin: '6px 0 0', maxWidth: 640 }}>
-            Downloads the grid as drawn — with the levers if applied, and smoothed if Smooth is on — as an ESRI ASCII raster + projection, and the junctions with their cell values. Then run <code>qgis/load_emission_grid.py</code> from the QGIS Python console. CRS: <code>{PROJ4}</code>
+            Downloads the grid as drawn — with the levers if applied, and smoothed if Smooth is on — as an ESRI ASCII raster + projection, and the junctions with their cell values. Then run <code>qgis/load_emission_grid.py</code> from the QGIS Python console. CRS: <code>{proj4()}</code>
           </p>
         </div>
         <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', alignSelf: 'center' }}>
