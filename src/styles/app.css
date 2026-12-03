@@ -600,3 +600,13 @@ input[type=range]:focus-visible::-webkit-slider-thumb { outline: 2px solid var(-
   .safar-hover { display: none; }
   .safar-bar { grid-template-columns: 100px minmax(0, 1fr) 60px; }
 }
+
+/* SAFAR + TomTom page */
+.live-key-outline { width: 16px; height: 0; border-top: 2px solid var(--color-ink, #141414); display: inline-block; vertical-align: middle; margin-right: 4px; }
+.live-key-live { width: 16px; height: 0; border-top: 2px dashed #0f9b8e; display: inline-block; vertical-align: middle; margin-right: 4px; }
+.live-row .nav-live { margin-left: 8px; }
+.live-warn { font-size: 12px; line-height: 1.4; padding: 6px 8px; border-radius: var(--radius-md); background: #fdf1e7; color: #8a3d12; }
+.live-err { color: #b3261e; }
+.live-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.live-stats div { display: flex; flex-direction: column; gap: 1px; font-size: 12px; color: var(--color-neutral-600); }
+.live-stats b { font: 600 14px/1.2 var(--font-heading); color: var(--color-text); }

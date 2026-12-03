@@ -8,7 +8,7 @@ import type { ClassKey, SpeciesKey } from '../data/emissionData';
 import type { StageKey } from '../data/inventoryData';
 import { CITIES, DEFAULT_CITY, type CityId } from '../data/cities';
 
-export type NavKey = 'india' | 'dashboard' | 'levers' | 'ef' | 'activity' | 'gis' | 'traffic' | 'safar';
+export type NavKey = 'india' | 'dashboard' | 'levers' | 'ef' | 'activity' | 'gis' | 'traffic' | 'safar' | 'safarlive';
 
 export interface AppState {
   nav: NavKey;
@@ -47,6 +47,7 @@ export const PAGES: Record<NavKey, { label: string; title: string; blurb: string
   gis: { label: 'QGIS map', title: 'City emission grid', blurb: 'Road network and junction emissions gridded over {city}, with a dispersion kernel so the load fades out from each source.' },
   traffic: { label: 'TomTom traffic', title: 'Traffic emission by road type', blurb: 'Live TomTom traffic over {city}: vehicle-km of each type × emission factor, cell by cell from each cell\'s own traffic, then added up over the area and split across national highways, state and district highways and other roads.' },
   safar: { label: 'SAFAR inventory', title: 'SAFAR gridded emission inventory', blurb: 'All-sector PM2.5 and PM10 emissions for 2018 from SAFAR: India on a 10 km grid and Delhi NCR on a 400 m grid. Switch sectors off to see what is left, or scale transport to preview a live traffic feed.' },
+  safarlive: { label: 'SAFAR + TomTom', title: 'Real-time emission inventory', blurb: 'SAFAR 2018 sectors with transport from live TomTom traffic, on the selected SAFAR grid and inside its outline. Switch transport between the 2018 layer and the live one to see the near-real-time inventory.' },
   ef: { label: 'Emission factors', title: 'Emission factors in force', blurb: 'Constants: fleet-weighted factors in g/km and the engine-stage multipliers applied to them.' },
   activity: { label: 'Activity data', title: 'Activity data and assumptions', blurb: 'Constants: counted activity, assumed distances, and the assumptions behind both.' }
 };

@@ -9,6 +9,7 @@ import GisMapPage from './pages/GisMapPage';
 import TrafficPage from './pages/TrafficPage';
 import IndiaPage from './pages/IndiaPage';
 import SafarPage from './pages/SafarPage';
+import SafarLivePage from './pages/SafarLivePage';
 import { CITIES, DEFAULT_CITY, isCityId, type CityId } from './data/cities';
 import { selectCity } from './data/selectCity';
 import { buildView, initialState, PAGES, type AppState, type NavKey } from './model/buildView';
@@ -26,7 +27,7 @@ const routeFromHash = (): Route | null => {
   return null;
 };
 const hashOf = (s: AppState) =>
-  s.nav === 'india' ? (s.focus ? `#/${s.city}/india` : '#/india') : s.nav === 'safar' ? '#/safar' : `#/${s.city}/${s.nav}`;
+  s.nav === 'india' ? (s.focus ? `#/${s.city}/india` : '#/india') : s.nav === 'safar' || s.nav === 'safarlive' ? `#/${s.nav}` : `#/${s.city}/${s.nav}`;
 const fromRoute = (r: Route): Partial<AppState> => {
   const city = r.city ?? (r.nav === 'india' ? null : DEFAULT_CITY);
   return city
@@ -54,7 +55,7 @@ export default function App() {
   useEffect(() => {
     const h = hashOf(state);
     if (window.location.hash !== h) window.history.replaceState(null, '', h);
-    document.title = PAGES[state.nav].title + (state.nav === 'safar' ? ' · India and Delhi NCR' : state.nav === 'india' && !state.focus ? ' · Transport emissions' : ' · ' + CITIES[state.city].name + ' transport emissions');
+    document.title = PAGES[state.nav].title + (state.nav === 'safar' ? ' · India, Delhi NCR and Mumbai' : state.nav === 'safarlive' ? ' · SAFAR + live TomTom' : state.nav === 'india' && !state.focus ? ' · Transport emissions' : ' · ' + CITIES[state.city].name + ' transport emissions');
   }, [state.nav, state.city, state.focus]);
 
   useEffect(() => {
@@ -80,6 +81,7 @@ export default function App() {
           {/* Not keyed by city: the India map flies between cities. */}
           {state.nav === 'india' && <IndiaPage state={state} setState={setState} />}
           {state.nav === 'safar' && <SafarPage />}
+          {state.nav === 'safarlive' && <SafarLivePage />}
           <Fragment key={state.city}>
           {state.nav === 'dashboard' && <DashboardPage state={state} setState={setState} v={v} />}
           {state.nav === 'levers' && <LeversPage v={v} />}
@@ -89,7 +91,9 @@ export default function App() {
           {state.nav === 'activity' && <ActivityPage v={v} />}
           </Fragment>
           <p className="meta pretty" style={{ margin: 'var(--space-6) 0 0', paddingTop: 'var(--space-4)', borderTop: '1px solid var(--color-divider)', fontSize: 12, maxWidth: 1000, lineHeight: 1.4 }}>
-            {state.nav === 'safar'
+            {state.nav === 'safarlive'
+              ? 'Every sector but transport is the SAFAR (IITM Pune) inventory for base year 2018, as an average-hour rate. Transport in the live cells is modelled from live TomTom traffic with placeholder vehicle estimates and emission factors, not measured.'
+              : state.nav === 'safar'
               ? 'Gridded emissions on this page are the SAFAR (IITM Pune) inventory for base year 2018, as supplied, in tonnes per grid cell per year. They are annual totals with no hour-by-hour variation, and they cover every sector, not transport alone.'
               : 'Every number on this page is a placeholder in the shape of the real model. Figures are modelled, not measured at the tailpipe, and cover transport only.'}
             {' '}<a href={`${import.meta.env.BASE_URL}project-explained.html`} target="_blank" rel="noreferrer">How this dashboard works: calculations, map layers and assumptions</a>.

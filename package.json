@@ -8,10 +8,12 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "fetch-roads": "node scripts/fetch-roads.mjs",
+    "fetch-places": "node scripts/fetch-places.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "leaflet": "^1.9.4",
+    "lucide": "^1.86.0",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"
   },

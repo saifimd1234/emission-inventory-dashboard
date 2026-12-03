@@ -10,168 +10,44 @@
    value while the transport layer comes from the live traffic model. */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import { BASEMAPS, BHUVAN_ATTR, BHUVAN_TILES, type BasemapId } from '../gis/basemaps';
-import { buildLut, makeScale, rampHex, type Scale, type ScaleMode } from '../gis/colorScale';
+import { BASEMAPS, type BasemapId } from '../gis/basemaps';
+import { makeScale, rampHex, type ScaleMode } from '../gis/colorScale';
 import { Check } from '../components/PanelBits';
 import Slider from '../components/Slider';
+import {
+  ALL_ON, LUT, SECTORS, cellArea, cellBounds, cellColors, cellIndex, dsLabel, fmtMass, fmtPct, footprint, gridBounds, hexRgb, loadGrid, loadIndex,
+  outlineLayer, percentile, shareGradient, type ColorBy, type SafarIndex, type SectorKey
+} from '../safar/safar';
+import { BANDS, MAX_ZONES, distanceFrom, TOP_DEFAULT, TOP_MAX, TOP_MIN, TOP_STEP, bandOf, findHotspots, ranker } from '../safar/hotspots';
+import Inspector, { type Selection } from '../safar/Inspector';
+import ControlSidebar from '../safar/ControlSidebar';
+import { BandRows } from '../safar/charts';
+import { Icon } from '../safar/icons';
+import { KIND_BY, PLACE_KINDS, loadPlaces, placesRegion, type Place, type PlaceKind } from '../safar/places';
+import { ALL_PLACES_ZOOM, LayerRow, Range, useMapTools, Opacity, Seg, useBaseLayers, useGrid, useHotspotLayer, usePin, usePlacesLayer, useSafarMap } from '../safar/mapKit';
+import type { GridPaint } from '../safar/gridLayer';
 
-type SectorKey = 'TRN' | 'WB' | 'IND' | 'TPP' | 'RES' | 'OTH';
-type Totals = Record<SectorKey, number>;
-interface Dataset {
-  id: string; region: string; res: string; pollutant: string; bin: string;
-  cols: number; rows: number; lon0: number; lat0: number; dlon: number; dlat: number;
-  sectors: SectorKey[]; totals: Totals; source: string;
-  compare?: { dataset: string; cells: number; totals: Totals };
-}
-interface SafarIndex { year: number; unit: string; datasets: Dataset[] }
-
-const SECTORS: { k: SectorKey; label: string; note: string; color: string }[] = [
-  { k: 'TRN', label: 'Transport', note: 'Vehicle exhaust', color: '#2f6fd0' },
-  { k: 'WB', label: 'Road dust', note: 'Wind-blown and resuspended road dust', color: '#b8893f' },
-  { k: 'IND', label: 'Industry', note: 'Industrial point and area sources', color: '#7a4fb5' },
-  { k: 'TPP', label: 'Thermal power plants', note: 'Coal-fired power stations', color: '#4b5563' },
-  { k: 'RES', label: 'Residential', note: 'Household cooking, slums, street vendors, DG sets, crop residue, cow dung', color: '#e0692b' },
-  { k: 'OTH', label: 'Other', note: 'Waste burning, waste-to-energy, construction, crematoria, incense, brick kilns, aviation', color: '#3f8f5a' }
-];
-const ALL_ON: Record<SectorKey, boolean> = { TRN: true, WB: true, IND: true, TPP: true, RES: true, OTH: true };
-
-type ColorBy = 'load' | 'dominant' | 'share';
 type Unit = 'cell' | 'km2';
 type Area = 'view' | 'all';
 
-/* ── data loading, once per session ─────────────────────────────────── */
-const base = () => new URL(import.meta.env.BASE_URL, window.location.href);
-let indexP: Promise<SafarIndex> | null = null;
-const loadIndex = () => {
-  indexP ??= fetch(new URL('data/safar/index.json', base()).href)
-    .then(r => { if (!r.ok) throw new Error('index.json: HTTP ' + r.status); return r.json(); })
-    .catch(e => { indexP = null; throw e; });
-  return indexP;
-};
-const grids = new Map<string, Promise<Float32Array>>();
-const loadGrid = (d: Dataset) => {
-  if (!grids.has(d.id)) {
-    grids.set(d.id, fetch(new URL('data/safar/' + d.bin, base()).href)
-      .then(r => { if (!r.ok) throw new Error(d.bin + ': HTTP ' + r.status); return r.arrayBuffer(); })
-      .then(b => new Float32Array(b))
-      .catch(e => { grids.delete(d.id); throw e; }));
-  }
-  return grids.get(d.id)!;
-};
+const SECTOR_RGB = SECTORS.map(s => hexRgb(s.color));
+const fmtVal = (v: number, unit: Unit) => fmtMass(v) + (unit === 'km2' ? '/km²' : '');
 
 /* ── saved view settings (per browser, optional) ─────────────────────── */
-const SAVE_KEY = 'safar-view';
-interface Saved { ds?: string; basemap?: BasemapId; borders?: boolean }
+const SAVE_KEY = 'safar-view-2';
+interface Saved {
+  ds?: string; basemap?: BasemapId; borders?: boolean; outline?: boolean; smooth?: boolean; lines?: boolean; roads?: boolean; names?: boolean;
+  hotOn?: boolean; placesOn?: boolean; kinds?: Record<string, boolean>; opacity?: number
+}
+const DEFAULT_KINDS: Record<PlaceKind, boolean> = { school: true, hospital: true, elderly: true, park: false, market: true, transit: true, stadium: false };
 function readSaved(): Saved {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Saved; } catch { return {}; }
-}
-
-/* ── geometry ───────────────────────────────────────────────────────── */
-const merc = (lat: number) => Math.log(Math.tan(Math.PI / 4 + lat * Math.PI / 360));
-const invMerc = (y: number) => (2 * Math.atan(Math.exp(y)) - Math.PI / 2) * 180 / Math.PI;
-const KM_PER_DEG = 111.32;
-
-function gridBounds(d: Dataset): L.LatLngBounds {
-  return L.latLngBounds(
-    [d.lat0 - d.dlat / 2, d.lon0 - d.dlon / 2],
-    [d.lat0 + (d.rows - 0.5) * d.dlat, d.lon0 + (d.cols - 0.5) * d.dlon]
-  );
-}
-const cellArea = (d: Dataset, row: number) =>
-  (d.dlat * KM_PER_DEG) * (d.dlon * KM_PER_DEG * Math.cos((d.lat0 + row * d.dlat) * Math.PI / 180));
-function cellBounds(d: Dataset, i: number): L.LatLngBounds {
-  const r = Math.floor(i / d.cols), c = i % d.cols;
-  const lat = d.lat0 + r * d.dlat, lng = d.lon0 + c * d.dlon;
-  return L.latLngBounds([lat - d.dlat / 2, lng - d.dlon / 2], [lat + d.dlat / 2, lng + d.dlon / 2]);
-}
-function cellAt(d: Dataset, ll: L.LatLng): number | null {
-  const c = Math.round((ll.lng - d.lon0) / d.dlon), r = Math.round((ll.lat - d.lat0) / d.dlat);
-  return c >= 0 && c < d.cols && r >= 0 && r < d.rows ? r * d.cols + c : null;
-}
-
-/* ── colour ─────────────────────────────────────────────────────────── */
-const hexRgb = (h: string) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
-const SHARE_STOPS: [number, string][] = [[0, '#f3efe6'], [0.25, '#bccfea'], [0.5, '#6f9ad8'], [0.75, '#2f6fd0'], [1, '#0d2f6b']];
-function shareRgb(t: number): number[] {
-  const x = Math.max(0, Math.min(1, t));
-  for (let i = 1; i < SHARE_STOPS.length; i++) {
-    const [t1, c1] = SHARE_STOPS[i];
-    if (x <= t1) {
-      const [t0, c0] = SHARE_STOPS[i - 1], f = (x - t0) / (t1 - t0), a = hexRgb(c0), b = hexRgb(c1);
-      return a.map((v, k) => Math.round(v + (b[k] - v) * f));
-    }
-  }
-  return hexRgb(SHARE_STOPS[SHARE_STOPS.length - 1][1]);
-}
-const shareGradient = 'linear-gradient(90deg,' + SHARE_STOPS.map(([t, c]) => `${c} ${t * 100}%`).join(',') + ')';
-const SECTOR_RGB = SECTORS.map(s => hexRgb(s.color));
-const LUT = buildLut();
-
-/* The grid as an image: one pixel column per grid column, rows resampled to
-   Mercator so the overlay's linear stretch lands every cell on its latitude. */
-function renderGrid(d: Dataset, data: Float32Array, field: Float32Array, scale: Scale, colorBy: ColorBy, fac: number[]): HTMLCanvasElement {
-  const n = d.cols * d.rows;
-  const cell = new Uint8ClampedArray(n * 4);
-  for (let i = 0; i < n; i++) {
-    const t = scale.t(field[i]);
-    if (t < 0) continue;
-    const o = i * 4;
-    if (colorBy === 'load') {
-      const k = Math.round(t * 255) * 4;
-      cell[o] = LUT[k]; cell[o + 1] = LUT[k + 1]; cell[o + 2] = LUT[k + 2]; cell[o + 3] = LUT[k + 3];
-      continue;
-    }
-    let best = 0, bestV = -1, sum = 0;
-    for (let s = 0; s < 6; s++) {
-      const v = fac[s] * data[s * n + i];
-      sum += v;
-      if (v > bestV) { bestV = v; best = s; }
-    }
-    const rgb = colorBy === 'dominant' ? SECTOR_RGB[best] : shareRgb(sum > 0 ? fac[0] * data[i] / sum : 0);
-    cell[o] = rgb[0]; cell[o + 1] = rgb[1]; cell[o + 2] = rgb[2];
-    cell[o + 3] = Math.round(255 * (0.3 + 0.7 * Math.min(1, t * 1.6)));
-  }
-  const b = gridBounds(d), ms = merc(b.getSouth()), mn = merc(b.getNorth());
-  const H = d.rows * (d.rows * d.dlat > 5 ? 4 : 2), W = d.cols;
-  const canvas = document.createElement('canvas');
-  canvas.width = W; canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-  const img = ctx.createImageData(W, H);
-  for (let y = 0; y < H; y++) {
-    const lat = invMerc(mn - (y + 0.5) / H * (mn - ms));
-    const r = Math.max(0, Math.min(d.rows - 1, Math.floor((lat - b.getSouth()) / d.dlat)));
-    img.data.set(cell.subarray(r * W * 4, (r + 1) * W * 4), y * W * 4);
-  }
-  ctx.putImageData(img, 0, 0);
-  return canvas;
-}
-
-/* ── numbers ────────────────────────────────────────────────────────── */
-function fmtMass(t: number): string {
-  if (t >= 1e6) return (t / 1e6).toFixed(2) + ' Mt';
-  if (t >= 1e4) return Math.round(t / 1e3).toLocaleString('en-IN') + ' kt';
-  if (t >= 1e3) return (t / 1e3).toFixed(1) + ' kt';
-  if (t >= 10) return Math.round(t).toLocaleString('en-IN') + ' t';
-  if (t >= 0.01) return t.toPrecision(2) + ' t';
-  return t > 0 ? '< 0.01 t' : '0 t';
-}
-const fmtVal = (v: number, unit: Unit) => fmtMass(v) + (unit === 'km2' ? '/km²' : '');
-const fmtPct = (x: number) => (x >= 0.995 ? Math.round(x * 100) : x >= 0.1 ? (x * 100).toFixed(0) : (x * 100).toFixed(1)) + '%';
-const dsLabel = (d: Dataset) => `${d.region} · ${d.res} · ${d.pollutant}`;
-
-function percentile(field: Float32Array, p: number): number {
-  const stride = Math.max(1, Math.floor(field.length / 60000));
-  const xs: number[] = [];
-  for (let i = 0; i < field.length; i += stride) if (field[i] > 0) xs.push(field[i]);
-  if (!xs.length) return 1;
-  xs.sort((a, b) => a - b);
-  return xs[Math.min(xs.length - 1, Math.floor(p * (xs.length - 1)))];
 }
 
 export default function SafarPage() {
   const saved = useRef(readSaved()).current;
   const el = useRef<HTMLDivElement>(null);
-  const refs = useRef<{ map: L.Map; overlay: L.ImageOverlay | null; base: L.TileLayer[]; pin: L.Rectangle | null } | null>(null);
+  const mapPanel = useRef<HTMLElement>(null);
 
   const [index, setIndex] = useState<SafarIndex | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -183,19 +59,30 @@ export default function SafarPage() {
   const [colorBy, setColorBy] = useState<ColorBy>('load');
   const [unit, setUnit] = useState<Unit>('cell');
   const [mode, setMode] = useState<ScaleMode>('log');
-  const [opacity, setOpacity] = useState(0.8);
-  const [basemap, setBasemap] = useState<BasemapId>(saved.basemap && saved.basemap in BASEMAPS ? saved.basemap : 'light');
+  const [opacity, setOpacity] = useState(saved.opacity ?? 0.7);
+  const [basemap, setBasemap] = useState<BasemapId>(saved.basemap && saved.basemap in BASEMAPS ? saved.basemap : 'esri');
   const [borders, setBorders] = useState(saved.borders ?? true);
+  const [outline, setOutline] = useState(saved.outline ?? true);
+  const [gridOn, setGridOn] = useState(true);
+  const [smooth, setSmooth] = useState(saved.smooth ?? false);
+  const [lines, setLines] = useState(saved.lines ?? true);
+  const [roads, setRoads] = useState(saved.roads ?? true);
+  const [names, setNames] = useState(saved.names ?? true);
+  const [hotOn, setHotOn] = useState(saved.hotOn ?? true);
+  const [topPct, setTopPct] = useState(TOP_DEFAULT);
+  const [placesOn, setPlacesOn] = useState(saved.placesOn ?? true);
+  const [kinds, setKinds] = useState<Record<string, boolean>>({ ...DEFAULT_KINDS, ...saved.kinds });
+  const [sel, setSel] = useState<Selection | null>(null);
   const [hover, setHover] = useState<number | null>(null);
-  const [pinned, setPinned] = useState<number | null>(null);
   const [area, setArea] = useState<Area>('view');
   const [viewBox, setViewBox] = useState<L.LatLngBounds | null>(null);
+  const [zoom, setZoom] = useState(10);
 
   const ds = index?.datasets.find(d => d.id === dsId) ?? null;
   const data = grid && grid.id === dsId ? grid.data : null;
   const dsRef = useRef(ds);
   dsRef.current = ds;
-  const bordersOn = borders && !BASEMAPS[basemap].official;
+  const st = BASEMAPS[basemap], dark = st.dark;
 
   /* Factor applied to each sector: 0 when off, the transport scaling on
      transport (and on road dust when it is set to follow transport). */
@@ -212,66 +99,29 @@ export default function SafarPage() {
     return () => { alive = false; };
   }, [ds]);
   useEffect(() => {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ds: dsId, basemap, borders })); } catch { /* storage blocked */ }
-  }, [dsId, basemap, borders]);
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ds: dsId, basemap, borders, outline, smooth, lines, roads, names, hotOn, placesOn, kinds, opacity })); } catch { /* storage blocked */ }
+  }, [dsId, basemap, borders, outline, smooth, lines, roads, names, hotOn, placesOn, kinds, opacity]);
 
-  /* ── map, once ─────────────────────────────────────────────────────── */
-  useEffect(() => {
-    const map = L.map(el.current!, { zoomControl: true, scrollWheelZoom: true, minZoom: 4, maxZoom: 16, zoomSnap: 0.25 });
-    map.fitBounds([[6.5, 68.0], [37.2, 97.5]]);
-    const bp = map.createPane('safarBorders');
-    bp.style.zIndex = '450'; bp.style.pointerEvents = 'none';
-    refs.current = { map, overlay: null, base: [], pin: null };
-    const ro = new ResizeObserver(() => map.invalidateSize());
-    ro.observe(el.current!);
-
-    let pend: number | null = null, raf = 0;
-    map.on('mousemove', e => {
-      const d = dsRef.current;
-      pend = d ? cellAt(d, e.latlng) : null;
-      if (!raf) raf = requestAnimationFrame(() => { raf = 0; setHover(pend); });
-    });
-    map.on('mouseout', () => { pend = null; setHover(null); });
-    map.on('click', e => { const d = dsRef.current; setPinned(d ? cellAt(d, e.latlng) : null); });
-    map.on('moveend', () => setViewBox(map.getBounds()));
-    setViewBox(map.getBounds());
-    return () => { cancelAnimationFrame(raf); ro.disconnect(); map.remove(); refs.current = null; };
-  }, []);
-
-  /* ── basemap and boundaries ────────────────────────────────────────── */
-  useEffect(() => {
-    const r = refs.current;
-    if (!r) return;
-    r.base.forEach(l => l.remove());
-    const st = BASEMAPS[basemap];
-    r.base = st.layers();
-    r.base.forEach(l => l.addTo(r.map));
-    r.map.getPane('tilePane')!.style.filter = st.filter;
-  }, [basemap]);
-
-  useEffect(() => {
-    const r = refs.current;
-    if (!r || !bordersOn) return;
-    const pane = r.map.getPane('safarBorders')!, dark = BASEMAPS[basemap].dark;
-    pane.style.mixBlendMode = dark ? 'screen' : 'multiply';
-    pane.style.filter = dark ? 'grayscale(1) invert(1) contrast(1.4)' : 'grayscale(1) contrast(1.25)';
-    const layer = L.tileLayer(BHUVAN_TILES, { pane: 'safarBorders', attribution: BHUVAN_ATTR, minZoom: 4, maxZoom: 9, maxNativeZoom: 9, opacity: 0.9 }).addTo(r.map);
-    return () => { layer.remove(); };
-  }, [bordersOn, basemap]);
+  /* ── map ───────────────────────────────────────────────────────────── */
+  const r = useSafarMap(el, [[6.5, 68.0], [37.2, 97.5]], ll => { const d = dsRef.current; return d ? cellIndex(d, ll.lat, ll.lng) : null; }, {
+    hover: setHover,
+    click: i => setSel(i == null ? null : { type: 'cell', i }),
+    view: (b, z) => { setViewBox(b); setZoom(z); }
+  });
+  useBaseLayers(r, { basemap, borders: borders && !st.official, roads, names });
 
   /* ── a new dataset: frame it, drop the old selection. Between India and
      Delhi the jump is instant: a long fly leaves tiles of the old zoom
      showing as a seam in the basemap. ──────────────────────────────── */
   const lastRegion = useRef<string | null>(null);
   useEffect(() => {
-    const r = refs.current;
     if (!r || !ds) return;
-    setPinned(null);
+    setSel(null);
     setHover(null);
     if (lastRegion.current === ds.region) r.map.flyToBounds(gridBounds(ds), { padding: [12, 12], duration: 0.6 });
     else r.map.fitBounds(gridBounds(ds), { padding: [12, 12], animate: false });
     lastRegion.current = ds.region;
-  }, [ds]);
+  }, [r, ds]);
 
   /* ── the field on the map: enabled sectors × factor, per cell or km² ─ */
   const field = useMemo(() => {
@@ -296,25 +146,65 @@ export default function SafarPage() {
     return makeScale(colorBy === 'load' ? mode : 'log', percentile(field, 0.998), mode === 'quantile' && colorBy === 'load' ? field : undefined);
   }, [field, mode, colorBy]);
 
-  useEffect(() => {
-    const r = refs.current;
-    if (!r || !ds || !data || !field || !scale) return;
-    const url = renderGrid(ds, data, field, scale, colorBy, fac).toDataURL();
-    if (r.overlay) { r.overlay.setUrl(url); r.overlay.setBounds(gridBounds(ds)); }
-    else r.overlay = L.imageOverlay(url, gridBounds(ds), { opacity, className: 'safar-grid', interactive: false }).addTo(r.map);
-    /* opacity is left out on purpose: its own effect applies it */
-  }, [ds, data, field, scale, colorBy, fac]);
+  const paint: GridPaint | null = useMemo(() => {
+    if (!ds || !data || !field || !scale) return null;
+    const { rgba, t } = cellColors(ds, field, scale, colorBy, data, fac, SECTOR_RGB, [0]);
+    return { ds, rgba, t: colorBy === 'load' ? t : null, lut: LUT, smooth, lines, dark };
+  }, [ds, data, field, scale, colorBy, fac, smooth, lines, dark]);
+  useGrid(r, paint, gridOn, opacity);
 
-  useEffect(() => { refs.current?.overlay?.setOpacity(opacity); }, [opacity]);
-
+  /* ── the dataset's outline: the shape of its footprint, from its cells ─ */
+  const mask = useMemo(() => (ds && data ? footprint(ds, data) : null), [ds, data]);
   useEffect(() => {
-    const r = refs.current;
-    if (!r) return;
-    r.pin?.remove();
-    r.pin = ds && pinned != null
-      ? L.rectangle(cellBounds(ds, pinned), { color: '#141414', weight: 2, fill: false, interactive: false }).addTo(r.map)
-      : null;
-  }, [ds, pinned]);
+    if (!r || !ds || !mask || !outline) return;
+    const layer = outlineLayer(ds, mask, 'safarOutline', dark).addTo(r.map);
+    return () => { layer.remove(); };
+  }, [r, ds, mask, outline, dark]);
+  const pinned = sel?.type === 'cell' ? sel.i : sel?.type === 'place' && ds ? cellIndex(ds, sel.p.lat, sel.p.lng) : null;
+  const zoneSel = sel?.type === 'zone' ? sel.id : null;
+  usePin(r, ds, pinned, dark);
+
+  /* ── hotspots and places ───────────────────────────────────────────── */
+  const hot = useMemo(() => (ds && field && mask ? findHotspots(ds, field, mask, 1 - topPct / 100, data, 6) : null), [ds, field, mask, topPct, data]);
+  const rk = useMemo(() => (field && mask ? ranker(field, mask) : null), [field, mask]);
+  const region = ds ? placesRegion(ds.region) : null;
+  const [places, setPlaces] = useState<Place[] | null>(null);
+  useEffect(() => {
+    setPlaces(null);
+    if (!region) return;
+    let alive = true;
+    loadPlaces(region).then(p => alive && setPlaces(p)).catch(() => {});
+    return () => { alive = false; };
+  }, [region]);
+  const fieldRef = useRef(field);
+  fieldRef.current = field;
+  const hotRef = useRef(hot);
+  hotRef.current = hot;
+  const placeTip = (p: Place) => {
+    const d = dsRef.current, f = fieldRef.current, h = hotRef.current;
+    const i = d ? cellIndex(d, p.lat, p.lng) : null;
+    const z = i != null && h ? h.zoneOf[i] : 0;
+    const esc = (x: string) => x.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
+    return `<b>${esc(p.name || KIND_BY[p.kind].one)}</b><br>${KIND_BY[p.kind].one}<br>Cell: ${fmtVal(i != null && f ? f[i] : 0, unit)} per year${z ? `<br><span class="gis-tip-alert">Inside hotspot ${z}</span>` : ''}`;
+  };
+  useHotspotLayer(r, ds, hot, hotOn, zoneSel, id => flyToZone(id));
+  /* a selected hotspot: only the places inside it */
+  const placeOnly = useMemo(() => (ds && hot && zoneSel != null ? (p: Place) => { const i = cellIndex(ds, p.lat, p.lng); return i != null && hot.zoneOf[i] === zoneSel; } : null), [ds, hot, zoneSel]);
+  const insideCount = useMemo(() => (placeOnly && places ? places.filter(p => kinds[p.kind] && placeOnly(p)).length : 0), [placeOnly, places, kinds]);
+  const placeFocus = useMemo(() => (ds && hot ? (p: Place) => { const i = cellIndex(ds, p.lat, p.lng); return i != null && hot.dist[i] <= 500; } : null), [ds, hot]);
+  const placeAlert = useMemo(() => (ds && field && rk ? (p: Place) => { const i = cellIndex(ds, p.lat, p.lng); if (i == null) return false; return rk.severity(field[i]).k === 'severe'; } : null), [ds, field, rk]);
+  usePlacesLayer(r, places, kinds, placesOn, placeTip, p => setSel({ type: 'place', p }), placeFocus, placeAlert, sel?.type === 'place' ? sel.p.i : null, placeOnly);
+  /* distances from the selected hotspot alone, or from the nearest of all */
+  const zoneDist = useMemo(() => (ds && hot && zoneSel != null ? distanceFrom(ds, i => hot.zoneOf[i] === zoneSel) : null), [ds, hot, zoneSel]);
+  const distNow = zoneDist ?? hot?.dist ?? null;
+  const proximity = useMemo(() => {
+    if (!ds || !distNow || !places) return null;
+    const rows = PLACE_KINDS.filter(k => kinds[k.k]).map(k => ({ k, counts: BANDS.map(() => 0) }));
+    const by = new Map(rows.map(x => [x.k.k as string, x]));
+    for (const p of places) { const row = by.get(p.kind); const i = row ? cellIndex(ds, p.lat, p.lng) : null; if (row && i != null) row.counts[bandOf(distNow[i])]++; }
+    return rows;
+  }, [ds, distNow, places, kinds]);
+  const atRisk = useMemo(() => (places && placeAlert ? places.filter(p => kinds[p.kind] && KIND_BY[p.kind].sensitive && placeAlert(p)) : []), [places, placeAlert, kinds]);
 
   /* ── totals over the area (map view or whole grid) ─────────────────── */
   const stats = useMemo(() => {
@@ -358,14 +248,7 @@ export default function SafarPage() {
     return { r, c, lat: ds.lat0 + r * ds.dlat, lng: ds.lon0 + c * ds.dlon, area: cellArea(ds, r), vals, total, best };
   };
   const hov = cellInfo(hover);
-  const pin = cellInfo(pinned);
 
-  const flyToCell = (i: number) => {
-    const r = refs.current;
-    if (!r || !ds) return;
-    setPinned(i);
-    r.map.flyToBounds(cellBounds(ds, i).pad(ds.dlat > 0.05 ? 6 : 12), { duration: 0.8 });
-  };
 
   const setAll = (keys: SectorKey[]) => setOn({ TRN: false, WB: false, IND: false, TPP: false, RES: false, OTH: false, ...Object.fromEntries(keys.map(k => [k, true])) });
   const resetScenario = () => { setTrnPct(100); setDustFollows(false); setOn(ALL_ON); };
@@ -373,167 +256,119 @@ export default function SafarPage() {
   const unitLabel = unit === 'km2' ? 't/km² per year' : 't per cell per year';
   const loading = !err && (!ds || !data);
 
+  const flyToZone = (id: number) => {
+    const z = hot?.zones.find(x => x.id === id);
+    if (!r || !z || !ds) return;
+    setSel({ type: 'zone', id });
+    let b = cellBounds(ds, z.cells[0]);
+    for (const i of z.cells) b = b.extend(cellBounds(ds, i));
+    /* keep the zone clear of the Inspector panel, which overlays the map's right side */
+    const side = r.map.getSize().x > 760 ? 400 : 24;
+    r.map.flyToBounds(b.pad(0.15), { duration: 0.7, maxZoom: 15, paddingTopLeft: [24, 24], paddingBottomRight: [side, 24] });
+  };
+  const fieldSum = field ? field.reduce((a, b) => a + b, 0) : 0;
+  useMapTools(r, () => (ds ? gridBounds(ds) : null), mapPanel);
+  const finding = !hot || !hot.zones.length || !ds ? ''
+    : `The ${hot.zones.length} hotspot zone${hot.zones.length === 1 ? '' : 's'} (the top ${topPct}% of cells) hold ${fmtPct(hot.zones.reduce((a, z) => a + z.total, 0) / (fieldSum || 1))} of the ${ds.pollutant} shown; zone 1 is mostly ${SECTORS[hot.zones[0].best].label.toLowerCase()}.`;
+
+  const flyToPlace = (p: Place) => { setSel({ type: 'place', p }); r?.map.flyTo([p.lat, p.lng], Math.max(r.map.getZoom(), 15), { duration: 0.7 }); };
+  const threshold = hot && (
+    <div className="thr">
+      <label className="thr-head" htmlFor="thr-range-18"><span>Hotspot: cells in the top</span><b>{topPct}%</b></label>
+      <Range id="thr-range-18" min={TOP_MIN} max={TOP_MAX} step={TOP_STEP} value={topPct} set={setTopPct} color="#c8231b" />
+      <div className="thr-scale meta"><span>{TOP_MIN}%, fewer</span><span>{TOP_MAX}%, more</span></div>
+      <div className="meta">At or above {fmtVal(hot.threshold, unit)} a year · {hot.zones.length} zone{hot.zones.length === 1 ? '' : 's'}{hot.zones.length >= MAX_ZONES ? ` (the ${MAX_ZONES} largest)` : ''}</div>
+    </div>
+  );
+
   return (
-    <div className="india-grid">
-      <div className="safar-main">
-      <div className="blueprint panel india-map-panel" style={{ padding: 0 }}>
-        <div className="india-map-head">
-          <div className="crumbs"><span className="crumb-on">{ds ? dsLabel(ds) : 'SAFAR inventory'}</span></div>
-          <div className="meta">
-            {err ? 'Could not load the SAFAR grids: ' + err
-              : loading ? 'Loading the grid…'
-              : `${index?.year} · ${unitLabel} · ${enabled} of 6 sectors${trnPct !== 100 && on.TRN ? ` · transport ×${(trnPct / 100).toFixed(2)}` : ''} · hover a cell, click to pin it`}
-          </div>
-        </div>
-        <div className="india-map-wrap">
-          <div ref={el} className="india-map safar-map" role="region" aria-label="SAFAR emission grid map" />
-          <div className="india-style">
-            <label className="india-style-row">
-              <span>Map style</span>
-              <select className="field-select sm" value={basemap} onChange={e => setBasemap(e.target.value as BasemapId)}>
-                {(Object.keys(BASEMAPS) as BasemapId[]).map(k => <option key={k} value={k}>{BASEMAPS[k].label}</option>)}
-              </select>
-            </label>
-            {!BASEMAPS[basemap].official && (
-              <label className="india-style-check">
-                <input type="checkbox" checked={borders} onChange={e => setBorders(e.target.checked)} />
-                Official boundaries overlay (Bhuvan)
-              </label>
+    <div className="sl-page">
+    <div className="sl">
+      <div className="sl-main">
+        <section ref={mapPanel} className="blueprint panel sl-map-panel" aria-label="Emission map">
+          <header className="sl-head">
+            <div className="sl-title">
+              <h2>{ds ? `${dsLabel(ds)} emission, ${index?.year}` : 'SAFAR inventory'}</h2>
+              <p className="sl-finding pretty">
+                {err ? 'Could not load the SAFAR grids: ' + err
+                  : loading ? 'Loading the grid…'
+                  : finding || `${unitLabel} · ${enabled} of 6 sectors`}
+              </p>
+              {atRisk.length > 0 && (
+                <button type="button" className="sl-alert" onClick={() => document.getElementById('proximity18')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+                  <Icon name="alert" size={16} />
+                  <span><b>{atRisk.length} sensitive place{atRisk.length === 1 ? '' : 's'}</b> stand in severe {ds?.pollutant} emission cells (top 1%): {PLACE_KINDS.filter(k => k.sensitive).map(k => { const c = atRisk.filter(p => p.kind === k.k).length; return c ? `${c} ${k.label.toLowerCase().split(' ')[0]}` : ''; }).filter(Boolean).join(', ')}.</span>
+                </button>
+              )}
+            </div>
+            <div className="sl-status">
+              <span>{unitLabel} · {enabled} of 6 sectors{trnPct !== 100 && on.TRN ? ` · transport ×${(trnPct / 100).toFixed(2)}` : ''}</span>
+            </div>
+          </header>
+          <div className={'sl-map-wrap' + (sel ? ' has-insp' : '')}>
+            <div ref={el} className="sl-map safar-map" role="region" aria-label="SAFAR emission grid map" />
+            <div className="sl-legend">
+              {colorBy === 'load' && scale && (
+                <div className="safar-ramp">
+                  <div className="sl-legend-t">{ds?.pollutant}, {unitLabel}{mode === 'quantile' ? ', quantiles' : mode === 'log' ? ', log scale' : ''}</div>
+                  <i className="safar-ramp-bar" style={{ background: `linear-gradient(90deg, ${[0, 0.2, 0.4, 0.6, 0.8, 1].map(t => rampHex(t)).join(',')})` }} />
+                  <div className="safar-ramp-ticks">
+                    {[0, 1 / 3, 2 / 3, 1].map(t => <div key={t}>{(t === 1 ? '≥ ' : '') + fmtVal(scale.valueAt(t), unit)}</div>)}
+                  </div>
+                </div>
+              )}
+              {colorBy === 'dominant' && (
+                <div className="sl-legend-keys">
+                  {SECTORS.filter(s => on[s.k]).map(s => <span key={s.k}><i className="lg-dot" style={{ background: s.color }} />{s.label}</span>)}
+                </div>
+              )}
+              {colorBy === 'share' && (
+                <div className="safar-ramp">
+                  <div className="sl-legend-t">Transport share of each cell</div>
+                  <i className="safar-ramp-bar" style={{ background: shareGradient }} />
+                  <div className="safar-ramp-ticks"><div>0%</div><div>50%</div><div>100%</div></div>
+                </div>
+              )}
+              <div className="sl-legend-keys">
+                {hotOn && hot && hot.zones.length > 0 && <span><i className="sl-key-hot" />Hotspot</span>}
+                {placesOn && places && PLACE_KINDS.filter(k => kinds[k.k]).map(k => <span key={k.k}><span className="pl-key" style={{ color: k.color }}><Icon name={k.icon} size={11} stroke={2.25} /></span>{k.one}</span>)}
+                {placesOn && places && <span><span className="pl-key alert" />Severe emission at the place</span>}
+                {placesOn && places && <span><span className="pl-key clu" />Count of places close together, click to zoom</span>}
+                {placesOn && places && (placeOnly
+                  ? <span className="meta">{insideCount ? `Only the ${insideCount} place${insideCount === 1 ? '' : 's'} inside hotspot ${zoneSel}` : `No places inside hotspot ${zoneSel}`}</span>
+                  : zoom < ALL_PLACES_ZOOM && <span className="meta">Zoomed out: places near hotspots only</span>)}
+              </div>
+            </div>
+            {sel && ds && field && data && (
+              <Inspector
+                key={sel.type + (sel.type === 'zone' ? sel.id : sel.type === 'place' ? sel.p.i : sel.i)}
+                ds={ds} sel={sel} onClose={() => setSel(null)} onZone={flyToZone} onPlace={flyToPlace}
+                pollutant={ds.pollutant} field={field} fmtField={v => fmtVal(v, unit) + ' a year'} fieldTotal={fieldSum}
+                parts={i => SECTORS.map((sc, k) => ({ label: sc.label, color: sc.color, v: data[k * ds.cols * ds.rows + i] * fac[k] }))}
+                fmtPart={v => fmtMass(v) + '/yr'} hot={hot} rk={rk} places={places} kinds={kinds} bufferM={500}
+              />
             )}
-          </div>
-          {hov && ds && (
-            <div className="safar-hover" aria-live="polite">
-              <div className="meta">{hov.lat.toFixed(3)}° N, {hov.lng.toFixed(3)}° E</div>
-              <div className="gis-hover-v">{fmtVal(unit === 'km2' ? hov.total / hov.area : hov.total, unit)}</div>
-              <div className="meta" style={{ marginBottom: 4 }}>{ds.pollutant} per year, {enabled === 6 ? 'all sectors' : `${enabled} sectors`}</div>
-              {hov.total > 0 && SECTORS.map((s, k) => ({ s, v: hov.vals[k] })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 3).map(x => (
-                <div key={x.s.k} className="safar-hover-row">
-                  <i style={{ background: x.s.color }} />{x.s.label}<b>{fmtPct(x.v / hov.total)}</b>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-        <div className="india-map-legend">
-          {colorBy === 'load' && scale && (
-            <div className="safar-ramp">
-              <div>{ds?.pollutant} emission, {unitLabel}{mode === 'quantile' ? ' (quantiles)' : mode === 'log' ? ' (log scale)' : ''}</div>
-              <i className="safar-ramp-bar" style={{ background: `linear-gradient(90deg, ${[0, 0.2, 0.4, 0.6, 0.8, 1].map(t => rampHex(t)).join(',')})` }} />
-              <div className="safar-ramp-ticks">
-                {[0, 1 / 3, 2 / 3, 1].map(t => <div key={t}>{(t === 1 ? '≥ ' : '') + fmtVal(scale.valueAt(t), unit)}</div>)}
-              </div>
-            </div>
-          )}
-          {colorBy === 'dominant' && SECTORS.filter(s => on[s.k]).map(s => (
-            <span key={s.k}><i className="lg-dot" style={{ background: s.color }} />{s.label}</span>
-          ))}
-          {colorBy === 'dominant' && <span className="meta">Fainter = lower total emission</span>}
-          {colorBy === 'share' && (
-            <div className="safar-ramp">
-              <div>Transport share of the cell&apos;s emission</div>
-              <i className="safar-ramp-bar" style={{ background: shareGradient }} />
-              <div className="safar-ramp-ticks"><div>0%</div><div>50%</div><div>100%</div></div>
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="safar-lower">
-        <div className="blueprint panel">
-          <div className="panel-head"><h4>Selected cell</h4>{pin && <button type="button" className="crumb-link" onClick={() => setPinned(null)}>Clear</button>}</div>
-          {pin && ds ? (
-            <>
-              <div className="meta">{pin.lat.toFixed(4)}° N, {pin.lng.toFixed(4)}° E · row {pin.r + 1}, column {pin.c + 1} · {pin.area < 1 ? (pin.area * 100).toFixed(0) + ' ha' : pin.area.toFixed(0) + ' km²'}</div>
-              <div style={{ margin: 'var(--space-3) 0' }}>
-                <span className="city-stat-v">{fmtMass(pin.total)}</span> <span className="meta">{ds.pollutant} per year · {fmtVal(pin.total / pin.area, 'km2')}</span>
-              </div>
-              {pin.total > 0 ? <>
-                <div className="meta" style={{ marginBottom: 6 }}>Main source: <b style={{ color: SECTORS[pin.best].color }}>{SECTORS[pin.best].label}</b> ({fmtPct(pin.vals[pin.best] / pin.total)})</div>
-                <div className="safar-bars">
-                  {SECTORS.map((s, k) => (
-                    <div key={s.k} className={'safar-bar' + (on[s.k] ? '' : ' off')}>
-                      <span>{s.label}</span>
-                      <i><b style={{ width: (pin.vals[k] / Math.max(...pin.vals)) * 100 + '%', background: s.color }} /></i>
-                      <span className="r">{on[s.k] ? fmtMass(pin.vals[k]) : 'off'}</span>
-                    </div>
-                  ))}
-                </div>
-              </> : <div className="meta">No emission from the sectors switched on.</div>}
-            </>
-          ) : <p className="meta pretty" style={{ margin: 0 }}>Click a cell on the map, or a hotspot in the next panel, to see its sector breakdown.</p>}
-        </div>
-
-        <div className="blueprint panel">
-          <div className="panel-head"><h4>Hotspots</h4><span className="meta">{area === 'view' ? 'in the map view' : 'whole grid'}, {unit === 'km2' ? 'per km²' : 'per cell'}</span></div>
-          {stats && stats.top.length ? (
-            <ol className="safar-hotspots">
-              {stats.top.map(({ i, v }) => {
-                const c = cellInfo(i)!;
-                return (
-                  <li key={i}>
-                    <button type="button" className={'safar-hot' + (pinned === i ? ' on' : '')} onClick={() => flyToCell(i)}>
-                      <span>{c.lat.toFixed(3)}, {c.lng.toFixed(3)}</span>
-                      <i style={{ background: SECTORS[c.best].color }} title={'Main source: ' + SECTORS[c.best].label} />
-                      <b>{fmtVal(v, unit)}</b>
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          ) : <p className="meta" style={{ margin: 0 }}>{loading ? 'Loading…' : 'No emitting cells in this area.'}</p>}
-          <p className="meta pretty" style={{ margin: 'var(--space-3) 0 0' }}>The dot is each cell&apos;s main source. Large single-cell peaks are usually power plants or industrial stacks.</p>
-        </div>
-
-        {ds?.compare ? (
-          <div className="blueprint panel">
-            <div className="panel-head"><h4>Same area, two inventories</h4><span className="meta">{ds.pollutant}, t/yr</span></div>
-            <table className="safar-table">
-              <thead><tr><th>Sector</th><th className="r">400 m grid</th><th className="r">10 km grid</th></tr></thead>
-              <tbody>
-                {SECTORS.map(s => (
-                  <tr key={s.k}><td><i className="safar-swatch" style={{ background: s.color }} />{s.label}</td><td className="r">{fmtMass(ds.totals[s.k])}</td><td className="r">{fmtMass(ds.compare!.totals[s.k])}</td></tr>
+            {hov && ds && (
+              <div className="safar-hover" aria-live="polite">
+                <div className="meta">{hov.lat.toFixed(3)}° N, {hov.lng.toFixed(3)}° E{hot?.zoneOf[hover!] ? ` · hotspot ${hot.zoneOf[hover!]}` : ''}</div>
+                <div className="gis-hover-v">{fmtVal(unit === 'km2' ? hov.total / hov.area : hov.total, unit)}</div>
+                <div className="meta" style={{ marginBottom: 4 }}>{ds.pollutant} per year, {enabled === 6 ? 'all sectors' : `${enabled} sectors`}</div>
+                {hov.total > 0 && SECTORS.map((s, k) => ({ s, v: hov.vals[k] })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).slice(0, 3).map(x => (
+                  <div key={x.s.k} className="safar-hover-row"><i style={{ background: x.s.color }} />{x.s.label}<b>{fmtPct(x.v / hov.total)}</b></div>
                 ))}
-                <tr className="safar-table-total"><td>Total</td>
-                  <td className="r">{fmtMass(Object.values(ds.totals).reduce((a, b) => a + b, 0))}</td>
-                  <td className="r">{fmtMass(Object.values(ds.compare.totals).reduce((a, b) => a + b, 0))}</td></tr>
-              </tbody>
-            </table>
-            <p className="meta pretty" style={{ margin: 'var(--space-3) 0 0' }}>
-              The 10 km column adds up the {ds.compare.cells} national cells whose centres fall inside the 400 m domain. The two were built separately,
-              so the sector split differs, most of all for industry. Use the 400 m grid inside Delhi NCR and the 10 km grid elsewhere.
-            </p>
-          </div>
-        ) : (
-          <div className="blueprint panel">
-            <div className="panel-head"><h4>Sector totals, all India</h4><span className="meta">{ds?.pollutant}, t/yr</span></div>
-            {ds && (
-              <table className="safar-table">
-                <tbody>
-                  {SECTORS.map(s => {
-                    const t = Object.values(ds.totals).reduce((a, b) => a + b, 0);
-                    return <tr key={s.k}><td><i className="safar-swatch" style={{ background: s.color }} />{s.label}</td><td className="r">{fmtMass(ds.totals[s.k])}</td><td className="r meta">{fmtPct(ds.totals[s.k] / t)}</td></tr>;
-                  })}
-                </tbody>
-              </table>
+              </div>
             )}
-            <p className="meta pretty" style={{ margin: 'var(--space-3) 0 0' }}>As supplied, before any sector is switched off or scaled. Pick a Delhi NCR dataset to compare the two grids over the city.</p>
           </div>
-        )}
+        </section>
 
-        <div className="blueprint panel">
-          <div className="panel-head"><h4>Toward a near-live estimate</h4><span className="gis-tag" style={{ marginLeft: 0 }}>Planned</span></div>
-          <ol className="safar-steps pretty">
-            <li><b>Hold the rest constant.</b> Industry, power plants, residential and other sectors stay at their SAFAR {index?.year ?? 2018} values, as on this map.</li>
-            <li><b>Feed transport live.</b> The live traffic page already computes transport emission cell by cell. Regridded to these cells, it replaces the {index?.year ?? 2018} transport layer, so the slider above becomes a live input. Road dust can follow it.</li>
-            <li><b>Near-live total.</b> The sum gives a current PM2.5 and PM10 emission map, with each cell&apos;s main source.</li>
-            <li><b>Short-range outlook.</b> Stored history of the live transport layer gives a time series per cell. Combined with forecast traffic and weather, it supports a few-hours-ahead outlook of emissions and their main source.</li>
-          </ol>
-          <p className="meta pretty" style={{ margin: 0 }}>These are emissions, not concentrations. Getting to air quality also needs a dispersion and chemistry step driven by weather.</p>
-        </div>
-      </div>
       </div>
 
-      <aside className="india-side stack" style={{ gap: 'var(--space-4)' }}>
-        <div className="blueprint panel gis-panel">
+      <ControlSidebar
+        storeKey="safar-controls"
+        title="Controls"
+        subtitle="Dataset, map layers and sectors"
+        sections={[
+          { id: 'data', icon: 'data', title: 'Dataset', open: true, summary: ds ? dsLabel(ds) : 'Loading…', body: <>
           <label className="gis-field">
             <span className="eyebrow">SAFAR dataset</span>
             <select className="field-select" value={dsId} onChange={e => setDsId(e.target.value)} disabled={!index}>
@@ -543,20 +378,47 @@ export default function SafarPage() {
           </label>
           {ds && (
             <div className="meta pretty">
-              {ds.cols} × {ds.rows} cells of {ds.dlon}° (about {ds.res}), {ds.region === 'India' ? 'national domain' : '70 × 65 km around Delhi'}.
+              {ds.cols} × {ds.rows} cells of {ds.dlon}° (about {ds.res}), {ds.domain ?? (ds.region === 'India' ? 'national domain' : '70 × 65 km around Delhi')}.
               Base year {index?.year}, tonnes per cell per year. Source: <code className="safar-code">{ds.source.split('/').pop()}</code>
             </div>
           )}
-        </div>
 
-        <div className="blueprint panel gis-panel">
-          <div className="panel-head" style={{ marginBottom: 0 }}>
-            <h4>Sectors</h4>
-            <div className="seg-row" role="group" aria-label="Area the totals cover">
-              <button type="button" className={'tab tab-xs' + (area === 'view' ? ' on' : '')} aria-pressed={area === 'view'} onClick={() => setArea('view')}>In view</button>
-              <button type="button" className={'tab tab-xs' + (area === 'all' ? ' on' : '')} aria-pressed={area === 'all'} onClick={() => setArea('all')}>Whole grid</button>
-            </div>
+          </> },
+          { id: 'layers', icon: 'layers', title: 'Map layers', open: true,
+            summary: `${[gridOn, hotOn, placesOn, outline, roads, names].filter(Boolean).length} on · ${BASEMAPS[basemap].label}`, body: <>
+          <div className="lyr-list">
+            <LayerRow on={gridOn} set={setGridOn} name={`Emission grid, ${ds?.res ?? ''}`}>
+              <Opacity value={opacity} set={setOpacity} label="Opacity" />
+              <div className="lyr-line"><span>Cells</span><Seg value={smooth ? 'smooth' : 'sharp'} set={v => setSmooth(v === 'smooth')} label="Cell drawing" items={[['sharp', 'Sharp'], ['smooth', 'Smooth']]} /></div>
+              <label className="lyr-check"><input type="checkbox" checked={lines} onChange={e => setLines(e.target.checked)} />Cell edges when zoomed in</label>
+            </LayerRow>
+            <LayerRow on={hotOn} set={setHotOn} name="Hotspots" swatch={<i className="sl-key-hot" />}>{threshold}</LayerRow>
+            <LayerRow on={placesOn} set={setPlacesOn} name="Gathering and sensitive places" note={places ? places.length.toLocaleString('en-IN') : region ? '' : 'Delhi, Mumbai'} disabled={!region}>
+              <div className="lyr-kinds">
+                {PLACE_KINDS.map(k => (
+                  <label key={k.k} className="lyr-check">
+                    <input type="checkbox" checked={!!kinds[k.k]} onChange={e => setKinds(x => ({ ...x, [k.k]: e.target.checked }))} />
+                    <Icon name={k.icon} size={14} style={{ color: k.color }} />{k.label}
+                  </label>
+                ))}
+              </div>
+            </LayerRow>
+            <LayerRow on={outline} set={setOutline} name="Dataset outline" swatch={<i className="live-key-outline" />} />
+            <LayerRow on={roads} set={setRoads} name="Roads above the grid" />
+            <LayerRow on={names} set={setNames} name="Place names above the grid" />
+            {!st.official && <LayerRow on={borders} set={setBorders} name="Official boundaries (Bhuvan)" note="national zoom" />}
           </div>
+          <label className="gis-field">
+            <span className="eyebrow">Base map</span>
+            <select className="field-select" value={basemap} onChange={e => setBasemap(e.target.value as BasemapId)}>
+              {(Object.keys(BASEMAPS) as BasemapId[]).map(k => <option key={k} value={k}>{BASEMAPS[k].label}</option>)}
+            </select>
+          </label>
+
+          </> },
+          { id: 'sectors', icon: 'sum', title: 'Sectors in the sum', open: true,
+            summary: stats ? `${fmtMass(stats.total)} ${ds?.pollutant ?? ''} a year, ${enabled} of 6 sectors` : '–', body: <>
+          <Seg value={area} set={setArea} label="Area the totals cover" items={[['view', 'In view'], ['all', 'Whole grid']]} />
           {stats && stats.total > 0 && (
             <div className="safar-stack" role="img" aria-label={'Sector split: ' + SECTORS.map((s, k) => `${s.label} ${fmtPct(stats.scaled[k] / stats.total)}`).join(', ')}>
               {SECTORS.map((s, k) => stats.scaled[k] > 0 && <span key={s.k} style={{ flexGrow: stats.scaled[k], background: s.color }} title={`${s.label} ${fmtPct(stats.scaled[k] / stats.total)}`} />)}
@@ -586,64 +448,151 @@ export default function SafarPage() {
             <button type="button" className="tab tab-xs" onClick={() => setAll(['TRN', 'WB'])}>Traffic-linked</button>
             <button type="button" className="tab tab-xs" onClick={() => setAll(['WB', 'IND', 'TPP', 'RES', 'OTH'])}>All but transport</button>
           </div>
-          <div className="meta pretty">
-            {area === 'view' ? `Totals over the ${stats?.cells.toLocaleString('en-IN') ?? '–'} cells in the map view; pan or zoom to change the area.` : 'Totals over every cell in the grid.'}
-            {' '}Hover a sector for what it includes.
-          </div>
-        </div>
 
-        <div className="blueprint panel gis-panel">
-          <div className="panel-head" style={{ marginBottom: 0 }}>
-            <h4>Transport scenario</h4>
-            {(trnPct !== 100 || dustFollows) && <button type="button" className="crumb-link" onClick={resetScenario}>Reset</button>}
-          </div>
+          </> },
+          { id: 'scenario', icon: 'sliders', title: 'Transport scenario',
+            summary: `${trnPct}% of 2018${dustFollows ? ', road dust follows' : ''}`, body: <>
           <div className="gis-row">
             <div className="gis-row-head"><span>Transport emission</span><b>{trnPct}% of 2018</b></div>
             <Slider value={trnPct} min={0} max={300} step={5} onChange={setTrnPct} label="Transport emission, percent of 2018" />
           </div>
           <Check on={dustFollows} set={setDustFollows}>Road dust follows transport</Check>
-          <p className="meta pretty" style={{ margin: 0 }}>
-            Road dust is raised by moving vehicles, so it can be scaled with vehicle-km. Every other sector stays at its SAFAR 2018 value.
-            This is the slot where the live traffic model plugs in: its per-cell transport emission replaces the 2018 transport layer.
-          </p>
-        </div>
+          {(trnPct !== 100 || dustFollows) && <button type="button" className="crumb-link" style={{ alignSelf: 'flex-start' }} onClick={resetScenario}>Reset</button>}
+          <p className="meta pretty" style={{ margin: 0 }}>Road dust is raised by moving vehicles, so it can be scaled with vehicle-km. Every other sector stays at its SAFAR 2018 value.</p>
 
-        <div className="blueprint panel gis-panel">
-          <h4 className="h4">Map display</h4>
-          <div className="gis-field">
-            <span className="eyebrow">Colour cells by</span>
-            <div className="seg-row" role="group" aria-label="Colour cells by">
-              {([['load', 'Emission'], ['dominant', 'Main source'], ['share', 'Transport share']] as [ColorBy, string][]).map(([k, l]) => (
-                <button key={k} type="button" className={'tab tab-xs' + (colorBy === k ? ' on' : '')} aria-pressed={colorBy === k}
-                  disabled={k === 'share' && !on.TRN} onClick={() => setColorBy(k)}>{l}</button>
-              ))}
-            </div>
+          </> },
+          { id: 'colour', icon: 'palette', title: 'Colour and units',
+            summary: `${colorBy === 'load' ? 'Emission' : colorBy === 'dominant' ? 'Main source' : 'Transport share'} · ${unit === 'km2' ? 'per km²' : 'per cell'}`, body: <>
+          <div className="gis-field"><span className="eyebrow">Colour cells by</span>
+            <Seg value={colorBy} set={setColorBy} label="Colour cells by" items={[['load', 'Emission'], ['dominant', 'Main source'], ['share', 'Transport share']]} disabled={k => k === 'share' && !on.TRN} /></div>
+          {colorBy === 'load' && <div className="gis-field"><span className="eyebrow">Colour scale</span>
+            <Seg value={mode} set={setMode} label="Colour scale" items={[['log', 'Log'], ['quantile', 'Quantile'], ['linear', 'Linear']]} /></div>}
+          <div className="gis-field"><span className="eyebrow">Unit</span>
+            <Seg value={unit} set={setUnit} label="Unit" items={[['cell', 'Per cell'], ['km2', 'Per km²']]} /></div>
+          <p className="meta pretty" style={{ margin: 0 }}>Per km² puts the 10 km and 400 m grids on one footing; per cell is the inventory as supplied.</p>
+
+          </> }
+        ]}
+      />
+    </div>
+
+      <div className="sl-lower">
+        <section className="blueprint panel sl-wide">
+          <div className="panel-head">
+            <h4>Hotspots</h4>
+            <span className="meta">{hot ? `${hot.zones.length} zone${hot.zones.length === 1 ? '' : 's'}, cells ≥ ${fmtVal(hot.threshold, unit)} a year, largest first` : ''}</span>
           </div>
-          {colorBy === 'load' && (
-            <div className="gis-field">
-              <span className="eyebrow">Colour scale</span>
-              <div className="seg-row" role="group" aria-label="Colour scale">
-                {([['log', 'Log'], ['quantile', 'Quantile'], ['linear', 'Linear']] as [ScaleMode, string][]).map(([k, l]) => (
-                  <button key={k} type="button" className={'tab tab-xs' + (mode === k ? ' on' : '')} aria-pressed={mode === k} onClick={() => setMode(k)}>{l}</button>
-                ))}
-              </div>
+          <div className="hot-scroll">
+              {hot && hot.zones.length ? (
+                <table className="hot-table">
+                  <thead><tr><th>Zone</th><th>Main source</th><th className="r">Cells</th><th className="r">Area</th><th className="r">{ds?.pollutant} per year</th><th className="r">Share</th></tr></thead>
+                  <tbody>
+                    {hot.zones.map(z => {
+                      const km2 = z.cells.reduce((acc, i) => acc + cellArea(ds!, Math.floor(i / ds!.cols)), 0);
+                      return (
+                        <tr key={z.id} className={zoneSel === z.id ? 'on' : ''} onClick={() => flyToZone(z.id)}>
+                          <td><button type="button" className="hot-name" onClick={e => { e.stopPropagation(); flyToZone(z.id); }}>
+                            <span className="hot-n">{z.id}</span><span className="hot-txt">{z.lat.toFixed(3)}° N, {z.lng.toFixed(3)}° E</span>
+                          </button></td>
+                          <td><i className="safar-swatch" style={{ background: SECTORS[z.best].color }} />{SECTORS[z.best].label}</td>
+                          <td className="r">{z.cells.length}</td>
+                          <td className="r">{km2 < 1 ? Math.round(km2 * 100) + ' ha' : km2.toFixed(km2 < 100 ? 1 : 0) + ' km²'}</td>
+                          <td className="r">{fmtVal(z.total, unit)}</td>
+                          <td className="r">{fmtPct(z.total / (fieldSum || 1))}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              ) : <p className="meta" style={{ margin: 0 }}>{loading ? 'Loading…' : 'No hotspot zones at this threshold.'}</p>}
+          </div>
+          <div className="hot-foot">
+            {threshold}
+            <p className="meta pretty">A hotspot is a group of touching cells in the top share of the emission shown, ranked by what it holds. Large single-cell zones are usually power plants or industrial stacks. Click a row or a number on the map for its details.</p>
+          </div>
+        </section>
+
+        <section className="blueprint panel sl-wide" id="proximity18">
+          <div className="panel-head"><h4>{zoneSel != null ? `How close places are to hotspot ${zoneSel}` : 'How close places are to hotspots'}</h4><span className="meta">share within 500 m</span></div>
+          {places && (
+            <div className="prox-scope">
+              {zoneSel != null
+                ? <><span className="hot-n">{zoneSel}</span><span>Distances to hotspot {zoneSel} only.</span><button type="button" className="crumb-link" onClick={() => setSel(null)}>All hotspots</button></>
+                : <span>Distances to the nearest of all {hot?.zones.length ?? 0} hotspots. Select a hotspot to see its own.</span>}
             </div>
           )}
-          <div className="gis-field">
-            <span className="eyebrow">Unit</span>
-            <div className="seg-row" role="group" aria-label="Unit">
-              <button type="button" className={'tab tab-xs' + (unit === 'cell' ? ' on' : '')} aria-pressed={unit === 'cell'} onClick={() => setUnit('cell')}>Per cell</button>
-              <button type="button" className={'tab tab-xs' + (unit === 'km2' ? ' on' : '')} aria-pressed={unit === 'km2'} onClick={() => setUnit('km2')}>Per km²</button>
-            </div>
-          </div>
-          <div className="gis-row">
-            <div className="gis-row-head"><span>Grid opacity</span><b>{Math.round(opacity * 100)}%</b></div>
-            <Slider value={opacity} min={0.2} max={1} step={0.05} onChange={setOpacity} label="Grid opacity" />
-          </div>
-          <p className="meta pretty" style={{ margin: 0 }}>Per km² puts the 10 km and 400 m grids on one footing; per cell is the inventory as supplied.</p>
-        </div>
-      </aside>
+          {!places ? <p className="meta pretty" style={{ margin: 0 }}>Places are mapped for Delhi NCR and Mumbai.</p>
+            : proximity && proximity.length ? (
+              <div className="prox-grid">
+                <div className="prox-col">
+                  <p className="meta" style={{ margin: 0 }}>Every mapped place of each kind, split by distance; the figure is the share within 500 m.</p>
+                  <BandRows labels={BANDS.map(b => b.label)} rows={proximity.map(x => ({
+                    key: x.k.k, counts: x.counts, label: <><Icon name={x.k.icon} size={14} style={{ color: x.k.color }} />{x.k.label}</>
+                  }))} />
+                </div>
+                <div className="prox-col">
+                  <table className="expo-kinds">
+                    <thead><tr><th>Kind</th><th className="r">Inside</th><th className="r">Within 500 m</th><th className="r">Within 1 km</th><th className="r">Mapped</th></tr></thead>
+                    <tbody>
+                      {proximity.map(x => {
+                        const all = x.counts.reduce((a, b) => a + b, 0), sum = (n: number) => x.counts.slice(0, n).reduce((a, b) => a + b, 0);
+                        return <tr key={x.k.k}><td><Icon name={x.k.icon} size={14} style={{ color: x.k.color, marginRight: 6 }} />{x.k.label}</td><td className="r">{sum(1)}</td><td className="r">{sum(3)}</td><td className="r">{sum(4)}</td><td className="r meta">{all.toLocaleString('en-IN')}</td></tr>;
+                      })}
+                    </tbody>
+                  </table>
+                  <p className="meta pretty" style={{ margin: 0 }}>Click a hotspot, a place or a cell on the map for its details: emission, area, sources and the places around it. Measures for each kind of place are in the place&apos;s details.</p>
+                </div>
+              </div>
+            ) : <p className="meta" style={{ margin: 0 }}>Switch on a kind of place in Map layers.</p>}
+        </section>
+
+        {ds?.compare ? (
+          <section className="blueprint panel">
+            <div className="panel-head"><h4>Same area, two inventories</h4><span className="meta">{ds.pollutant}, t/yr</span></div>
+            <table className="safar-table">
+              <thead><tr><th>Sector</th><th className="r">400 m grid</th><th className="r">10 km grid</th></tr></thead>
+              <tbody>
+                {SECTORS.map(s => (
+                  <tr key={s.k}><td><i className="safar-swatch" style={{ background: s.color }} />{s.label}</td><td className="r">{fmtMass(ds.totals[s.k])}</td><td className="r">{fmtMass(ds.compare!.totals[s.k])}</td></tr>
+                ))}
+                <tr className="safar-table-total"><td>Total</td>
+                  <td className="r">{fmtMass(Object.values(ds.totals).reduce((a, b) => a + b, 0))}</td>
+                  <td className="r">{fmtMass(Object.values(ds.compare.totals).reduce((a, b) => a + b, 0))}</td></tr>
+              </tbody>
+            </table>
+            <p className="meta pretty" style={{ margin: 0 }}>
+              The 10 km column adds up the {ds.compare.cells} national cells whose centres fall inside the 400 m domain. The two were built separately,
+              so the sector split differs, most of all for industry. Use the 400 m grid inside Delhi NCR and the 10 km grid elsewhere.
+            </p>
+          </section>
+        ) : (
+          <section className="blueprint panel">
+            <div className="panel-head"><h4>Sector totals, {ds && ds.region !== 'India' ? ds.region : 'all India'}</h4><span className="meta">{ds?.pollutant}, t/yr</span></div>
+            {ds && (
+              <table className="safar-table">
+                <tbody>
+                  {SECTORS.map(s => {
+                    const t = Object.values(ds.totals).reduce((a, b) => a + b, 0);
+                    return <tr key={s.k}><td><i className="safar-swatch" style={{ background: s.color }} />{s.label}</td><td className="r">{fmtMass(ds.totals[s.k])}</td><td className="r meta">{fmtPct(ds.totals[s.k] / t)}</td></tr>;
+                  })}
+                </tbody>
+              </table>
+            )}
+            <p className="meta pretty" style={{ margin: 0 }}>As supplied, before any sector is switched off or scaled.</p>
+          </section>
+        )}
+
+        <section className="blueprint panel">
+          <div className="panel-head"><h4>Toward a near-live estimate</h4><a className="gis-tag" style={{ marginLeft: 0 }} href="#/safarlive">Open SAFAR + TomTom</a></div>
+          <ol className="safar-steps pretty">
+            <li><b>Hold the rest constant.</b> Industry, power plants, residential and other sectors stay at their SAFAR {index?.year ?? 2018} values, as on this map.</li>
+            <li><b>Feed transport live.</b> TomTom traffic is turned into transport emission and filed on these same cells, replacing the {index?.year ?? 2018} transport layer.</li>
+            <li><b>Near-live total.</b> The sum gives a current PM2.5 and PM10 emission map, with each cell&apos;s main source and its hotspots.</li>
+            <li><b>Hour by hour.</b> Recorded hours build a time series per cell: the busiest and quietest hours, and later a short-range outlook.</li>
+          </ol>
+          <p className="meta pretty" style={{ margin: 0 }}>These are emissions, not concentrations. Getting to air quality also needs a dispersion and chemistry step driven by weather.</p>
+        </section>
+      </div>
     </div>
   );
 }
-

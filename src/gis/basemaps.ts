@@ -26,3 +26,17 @@ export const BASEMAPS: Record<BasemapId, { label: string; filter: string; dark: 
   political: { label: 'Political (Bhuvan)', filter: '', dark: false, official: true, layers: bhuvanPair },
   grey: { label: 'Political, grey (Bhuvan)', filter: 'grayscale(1) brightness(1.07) contrast(0.88)', dark: false, official: true, layers: bhuvanPair }
 };
+
+/* Reference layers drawn above a data overlay, so roads and place names stay
+   readable through it: Esri's transportation and boundaries-and-places
+   references (transparent tiles), dark variants for the dark styles. */
+const ref = (service: string, maxNativeZoom: number, pane: string) =>
+  L.tileLayer(esri(service), { pane, attribution: ESRI_ATTR, maxZoom: 19, maxNativeZoom });
+export function roadsOnTop(pane: string): L.TileLayer {
+  return ref('Reference/World_Transportation', 19, pane);
+}
+export function namesOnTop(id: BasemapId, pane: string): L.TileLayer {
+  if (id === 'light') return ref('Canvas/World_Light_Gray_Reference', 16, pane);
+  if (id === 'dark') return ref('Canvas/World_Dark_Gray_Reference', 16, pane);
+  return ref('Reference/World_Boundaries_and_Places', 19, pane);
+}

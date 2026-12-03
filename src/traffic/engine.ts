@@ -51,7 +51,13 @@ export interface TrafficParams {
   source: SourceChoice;                  /* congestion source, or the aggregate */
   network: SourceId | null;              /* source carrying the road network */
   weights: Record<SourceId, number>;     /* per source, in the aggregate */
+  /* A latitude/longitude grid (e.g. a SAFAR inventory) to also file the
+     emission on, segment by segment, so its cells get exactly the traffic
+     inside them. Cell centres at lat0 + r·dlat, lon0 + c·dlon. */
+  target?: TargetGrid | null;
 }
+
+export interface TargetGrid { lon0: number; lat0: number; dlon: number; dlat: number; cols: number; rows: number }
 
 /* ways: [code, flat lat/lng × 1e5, name, OSM ref when present] */
 export interface RoadsFile { ways: [number, number[], string, string?][] }
@@ -281,6 +287,8 @@ export interface TrafficResult {
   network: SourceId | null;
   sources: SourceStat[];
   missing: boolean;         /* the chosen source is not loaded — the network's congestion is used */
+  /* E per cell of params.target, g/hr, row 0 the southern row; null without a target */
+  target: Float32Array | null;
   ms: number;
 }
 
@@ -296,6 +304,7 @@ export class TrafficEngine {
   private acc: Acc | null = null;
   private accKey = '';
   private match: Int32Array | null = null;   /* OSM way of each network segment, −1 unmapped */
+  private adjNow: Float32Array | null = null; /* the block factors of the grid in acc */
   private matchKey = '';
   private stats: { sources: SourceStat[]; network: SourceId | null; missing: boolean } = { sources: [], network: null, missing: false };
   private last: TrafficParams | null = null;
@@ -467,6 +476,7 @@ export class TrafficEngine {
     if (!this.acc || key !== this.accKey) {
       const { adj, sources } = net && choice ? this.adjust({ ...p, source: choice }, net, this.blk) : { adj: null, sources: [] as SourceStat[] };
       this.stats = { sources, network: net, missing };
+      this.adjNow = adj;
       this.acc = { ...g, ...this.rasteriseTraffic(g, net ? this.src.get(net)! : null, adj, this.blk, this.match), ...this.roadAcc };
       this.accKey = key;
     }
@@ -490,6 +500,45 @@ export class TrafficEngine {
     let s = 0;
     for (let k = a.sampStart[wi]; k < a.sampStart[wi + 1]; k++) if (this.inArea(a.sampCell[k])) s += a.sampLen[k];
     return s;
+  }
+
+  /* The emission on a latitude/longitude grid, filed straight from the road
+     segments: each step of at most STEP_M metres goes to the target cell
+     under its midpoint, so a cell holds the traffic inside its own edges
+     and nothing from its neighbours. The vehicles, mixes and factors are the
+     ones the metric grid uses, so both grids sum to the same total over the
+     same roads. */
+  private onTarget(p: TrafficParams, t: TargetGrid): Float32Array {
+    const out = new Float32Array(t.cols * t.rows);
+    const net = this.networkOf(p), st = net ? this.src.get(net)!.rel : null;
+    if (!st) return out;
+    const STEP_M = 20, bg = this.blk!, adj = this.adjNow;
+    const on = CLASS_KEYS.map(c => p.vehicle === 'all' || p.vehicle === c);
+    const k = CLASS_KEYS.map((c, ci) => on[ci] ? p.classScale[c] * p.ef[c] : 0);
+    /* g per vehicle-km of each mix row, for the selected types */
+    const gPerVk = MIX.map(row => row.reduce((s, x, ci) => s + x * k[ci], 0));
+    const w0 = t.lon0 - t.dlon / 2, s0 = t.lat0 - t.dlat / 2;
+    for (let s = 0; s < st.n; s++) {
+      if (st.closed[s]) continue;
+      const x0 = st.xy[s * 4], y0 = st.xy[s * 4 + 1], x1 = st.xy[s * 4 + 2], y1 = st.xy[s * 4 + 3];
+      const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy);
+      if (L === 0) continue;
+      const rt = ROAD_TYPES[st.type[s]], steps = Math.ceil(L / STEP_M), dl = L / steps / 1000;
+      for (let q = 0; q < steps; q++) {
+        const f = (q + 0.5) / steps, x = x0 + f * dx, y = y0 + f * dy;
+        let r = ratioOf(st.level[s]);
+        if (adj) {
+          const bc = Math.floor((x - bg.xmin) / bg.cell), br = Math.floor((bg.ymax - y) / bg.cell);
+          if (bc >= 0 && br >= 0 && bc < bg.n && br < bg.n) r = ratioOf(r * adj[br * bg.n + bc]);
+        }
+        const phi4 = 4 * r * (1 - r), phi = r > CONGESTED_RATIO ? FLOW_FLOOR + (1 - FLOW_FLOOR) * phi4 : phi4;
+        const veh = rt.lanes * rt.capLane * phi / PCU_BAR[rt.mix] * dl * st.dirs[s];
+        const [lat, lng] = toLatLng(x, y);
+        const c = Math.floor((lng - w0) / t.dlon), rr = Math.floor((lat - s0) / t.dlat);
+        if (c >= 0 && c < t.cols && rr >= 0 && rr < t.rows) out[rr * t.cols + c] += veh * gPerVk[rt.mix];
+      }
+    }
+    return out;
   }
 
   compute(reqId: number, p: TrafficParams): TrafficResult {
@@ -603,7 +652,8 @@ export class TrafficEngine {
         meanSpeed, freeFlow: meanRatio > 0 ? meanSpeed / meanRatio : 0,
         congestionLevel: T.W ? T.RINV / T.W - 1 : 0, congestedShare: T.W ? T.CONG / T.W : 0, closedKm: T.CL, dirKm: T.W + T.CL
       },
-      roadCells: a.roadCells, ...this.stats, ms: Math.round(performance.now() - t0)
+      roadCells: a.roadCells, ...this.stats, target: p.target ? this.onTarget(p, p.target) : null,
+      ms: Math.round(performance.now() - t0)
     };
   }
 

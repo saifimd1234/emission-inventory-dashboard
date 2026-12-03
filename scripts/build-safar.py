@@ -47,6 +47,22 @@ DATASETS = [
         'sheet': 'PM10', 'lon': 'Longitude', 'lat': 'Latitude',
         'cols': {k: k for k in SECTORS},
     },
+    # Mumbai: the national 10 km cells whose centres lie inside the Greater
+    # Mumbai extremes, 18.89-19.27 N and 72.77-72.98 E.
+    {
+        'id': 'mumbai-pm25', 'region': 'Mumbai', 'res': '10 km', 'pollutant': 'PM2.5',
+        'domain': 'Greater Mumbai, cells centred within 18.89–19.27° N, 72.77–72.98° E',
+        'file': ROOT / 'data/SAFAR_EMISSION_DATA_10_KM_X_10_KM/Mumbai_Extent_PM2.5_PM10.xlsx',
+        'sheet': 'PM2.5', 'lon': 'Longitude', 'lat': 'Latitude',
+        'cols': {k: k for k in SECTORS},
+    },
+    {
+        'id': 'mumbai-pm10', 'region': 'Mumbai', 'res': '10 km', 'pollutant': 'PM10',
+        'domain': 'Greater Mumbai, cells centred within 18.89–19.27° N, 72.77–72.98° E',
+        'file': ROOT / 'data/SAFAR_EMISSION_DATA_10_KM_X_10_KM/Mumbai_Extent_PM2.5_PM10.xlsx',
+        'sheet': 'PM10', 'lon': 'Longitude', 'lat': 'Latitude',
+        'cols': {k: k for k in SECTORS},
+    },
 ]
 
 
@@ -84,6 +100,7 @@ def build(ds):
         'lon0': round(lon0, 6), 'lat0': round(lat0, 6), 'dlon': round(dlon, 6), 'dlat': round(dlat, 6),
         'sectors': SECTORS, 'totals': totals,
         'source': ds['file'].relative_to(ROOT).as_posix(),
+        **({'domain': ds['domain']} if 'domain' in ds else {}),
     }
 
 

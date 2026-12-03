@@ -4,6 +4,7 @@
    probe routes), keeps every response for the session, and answers compute /
    inspect / road requests against the snapshot. */
 import { selectCity } from '../data/selectCity';
+import { setCentre } from '../gis/projection';
 import type { CityId } from '../data/cities';
 import { TrafficEngine, type RoadsFile, type TileSegs, type TrafficParams } from './engine';
 import { FatalError, planJobs, type Part } from './providers';
@@ -12,7 +13,11 @@ import { FETCH_CONCURRENCY } from './params';
 
 type Bounds = [[number, number], [number, number]];
 type Msg =
-  | { type: 'load'; reqId: number; need: { id: SourceId; key: string }[]; z: number; tiles: [number, number][]; bounds: Bounds; refresh: boolean; roadsUrl: string; city: CityId }
+  /* roadsUrl null: no OpenStreetMap roads (every segment is unmapped, which
+     only affects the road-type split). centre: the grid's centre when it is
+     not the city's, e.g. a SAFAR domain. A worker keeps one centre for its
+     life, since loaded tiles are stored in its local metres. */
+  | { type: 'load'; reqId: number; need: { id: SourceId; key: string }[]; z: number; tiles: [number, number][]; bounds: Bounds; refresh: boolean; roadsUrl: string | null; city: CityId; centre?: { lat: number; lng: number } }
   | { type: 'compute'; reqId: number; params: TrafficParams }
   | { type: 'inspect'; row: number; col: number }
   | { type: 'road'; lat: number; lng: number };
@@ -37,10 +42,15 @@ let roads: Promise<void> | null = null;
 async function load(m: Extract<Msg, { type: 'load' }>) {
   latestLoad = m.reqId;
   selectCity(m.city);
-  roads ??= fetch(m.roadsUrl).then(r => {
-    if (!r.ok) throw new Error('road network ' + r.status);
-    return r.json() as Promise<RoadsFile>;
-  }).then(f => engine.setRoads(f)).catch(e => { roads = null; throw e; });
+  if (m.centre) setCentre(m.centre, 'Grid');
+  const url = m.roadsUrl;
+  roads ??= (url
+    ? fetch(url).then(r => {
+      if (!r.ok) throw new Error('road network ' + r.status);
+      return r.json() as Promise<RoadsFile>;
+    })
+    : Promise.resolve<RoadsFile>({ ways: [] })
+  ).then(f => engine.setRoads(f)).catch(e => { roads = null; throw e; });
   if (m.refresh) cache.clear();
 
   const jobs = m.need.flatMap(({ id, key }) => planJobs(id, m.z, m.tiles, m.bounds).map(j => ({ ...j, source: id, key })));
@@ -99,7 +109,7 @@ function handle(m: Msg) {
     if (m.type === 'compute') {
       if (!loaded || loading) { pending = m; return; }
       const res = engine.compute(m.reqId, m.params);
-      post(res, [res.rgba.buffer, ...Object.values(res.fields).map(f => f.buffer)]);
+      post(res, [res.rgba.buffer, ...Object.values(res.fields).map(f => f.buffer), ...(res.target ? [res.target.buffer] : [])]);
     } else if (m.type === 'inspect') {
       post({ type: 'inspect', result: engine.inspect(m.row, m.col) });
     } else if (m.type === 'road') {
