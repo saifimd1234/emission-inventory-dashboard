@@ -39,7 +39,7 @@ import { BandRows, type HourDatum } from '../safar/charts';
 import { Icon } from '../safar/icons';
 import { KIND_BY, PLACE_KINDS, loadPlaces, placesRegion, type Place, type PlaceKind } from '../safar/places';
 import { dateKey, loadDay, recordedDays, saveSnapshot, type Snapshot } from '../safar/history';
-import { ALL_PLACES_ZOOM, LayerRow, Range, useMapTools, Opacity, Seg, useBaseLayers, useGrid, useHotspotLayer, usePin, usePlacesLayer, useSafarMap } from '../safar/mapKit';
+import { ALL_PLACES_ZOOM, LayerRow, Range, useMapTools, Opacity, Seg, useBaseLayers, useGrid, useHotspotLayer, usePin, usePlacesLayer, useSafarMap, PlacePin } from '../safar/mapKit';
 import type { GridPaint } from '../safar/gridLayer';
 
 /* ── layers: the six SAFAR sectors, then live transport ─────────────── */
@@ -154,7 +154,7 @@ function coverOf(ds: Dataset, win: LiveWindow, mask: Uint8Array) {
 const SAVE_KEY = 'safar-live-view-2';
 interface Saved {
   ds?: string; basemap?: BasemapId; borders?: boolean; outline?: boolean; flow?: boolean; pick?: Pick; smooth?: boolean; lines?: boolean;
-  roads?: boolean; names?: boolean; hotOn?: boolean; placesOn?: boolean; kinds?: Record<string, boolean>; opacity?: number
+  roads?: boolean; names?: boolean; hotOn?: boolean; placesOn?: boolean; severeOnly?: boolean; kinds?: Record<string, boolean>; opacity?: number
 }
 function readSaved(): Saved {
   try { return JSON.parse(localStorage.getItem(SAVE_KEY) || '{}') as Saved; } catch { return {}; }
@@ -200,6 +200,7 @@ export default function SafarLivePage() {
   const [hotOn, setHotOn] = useState(saved.hotOn ?? true);
   const [topPct, setTopPct] = useState(TOP_DEFAULT);
   const [placesOn, setPlacesOn] = useState(saved.placesOn ?? true);
+  const [severeOnly, setSevereOnly] = useState(saved.severeOnly ?? false);
   const [kinds, setKinds] = useState<Record<string, boolean>>({ ...DEFAULT_KINDS, ...saved.kinds });
   const [bufferM, setBufferM] = useState(500);
 
@@ -256,9 +257,9 @@ export default function SafarLivePage() {
   }, [ds]);
   useEffect(() => {
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ ds: dsId, basemap, borders, outline, flow, pick, smooth, lines, roads, names, hotOn, placesOn, kinds, opacity }));
+      localStorage.setItem(SAVE_KEY, JSON.stringify({ ds: dsId, basemap, borders, outline, flow, pick, smooth, lines, roads, names, hotOn, placesOn, severeOnly, kinds, opacity }));
     } catch { /* storage blocked */ }
-  }, [dsId, basemap, borders, outline, flow, pick, smooth, lines, roads, names, hotOn, placesOn, kinds, opacity]);
+  }, [dsId, basemap, borders, outline, flow, pick, smooth, lines, roads, names, hotOn, placesOn, severeOnly, kinds, opacity]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 60000); return () => clearInterval(t); }, []);
   /* following live: the slider sits on today, this hour */
   useEffect(() => { if (follow) { setDate(today); setHour(nowHour); } }, [follow, today, nowHour]);
@@ -558,7 +559,10 @@ export default function SafarLivePage() {
   }, [ds, places, field, rk]);
   const placeAlert = useMemo(() => (p: Place) => placeLevel.get(p.i)?.k === 'severe', [placeLevel]);
   const placeHigh = useMemo(() => (p: Place) => placeLevel.get(p.i)?.k === 'high', [placeLevel]);
-  usePlacesLayer(r, places, kinds, placesOn, placeTip, openPlace, placeFocus, placeAlert, sel?.type === 'place' ? sel.p.i : null, placeOnly);
+  /* severe only: just the places standing in severe cells (and, with a hotspot selected, inside it) */
+  const placeShown = useMemo(() => (severeOnly ? (p: Place) => placeAlert(p) && (!placeOnly || placeOnly(p)) : placeOnly), [severeOnly, placeAlert, placeOnly]);
+  const severeCount = useMemo(() => (places ?? []).filter(p => kinds[p.kind] && placeAlert(p)).length, [places, kinds, placeAlert]);
+  usePlacesLayer(r, places, kinds, placesOn, placeTip, openPlace, placeFocus, placeAlert, sel?.type === 'place' ? sel.p.i : null, placeShown);
 
   /* distance from the selected hotspot alone, when one is selected */
   const zoneDist = useMemo(() => (ds && hot && zoneSel != null ? distanceFrom(ds, i => hot.zoneOf[i] === zoneSel) : null), [ds, hot, zoneSel]);
@@ -783,7 +787,7 @@ export default function SafarLivePage() {
               </MenuGroup>
             </MapMenu>
 
-            <MapMenu id="places" icon="pin" title="Places" value={`${hotOn ? 'Hotspots' : 'No hotspots'} · ${placesOn ? PLACE_KINDS.filter(k => kinds[k.k]).length + ' kinds' : 'no places'}`} width={330}>
+            <MapMenu id="places" icon="pin" title="Places" value={`${hotOn ? 'Hotspots' : 'No hotspots'} · ${placesOn ? (severeOnly ? 'severe only' : PLACE_KINDS.filter(k => kinds[k.k]).length + ' kinds') : 'no places'}`} width={330}>
               <div className="lyr-list">
                 <LayerRow on={hotOn} set={setHotOn} name="Hotspots" swatch={<i className="sl-key-hot" />} note={hot ? `${hot.zones.length} zones` : ''}>{threshold}</LayerRow>
                 <LayerRow on={placesOn} set={setPlacesOn} name="Gathering and sensitive places" note={places ? places.length.toLocaleString('en-IN') : region ? '' : 'Delhi, Mumbai'} disabled={!region}>
@@ -792,20 +796,22 @@ export default function SafarLivePage() {
                     <button type="button" className="crumb-link" onClick={() => setKinds(Object.fromEntries(PLACE_KINDS.map(k => [k.k, false])))}>None</button>
                     <button type="button" className="crumb-link" onClick={() => setKinds(Object.fromEntries(PLACE_KINDS.map(k => [k.k, k.sensitive])))}>Sensitive only</button>
                   </div>
+                  <label className="lyr-check mtb-severe">
+                    <input type="checkbox" checked={severeOnly} onChange={e => setSevereOnly(e.target.checked)} />
+                    <PlacePin color="#8a8a8a" icon="pin" w={12} alert />Only places in severe emission cells
+                    {places && <span className="meta mtb-count">{severeCount.toLocaleString('en-IN')}</span>}
+                  </label>
                   <div className="lyr-kinds">
                     {PLACE_KINDS.map(k => (
                       <label key={k.k} className="lyr-check">
                         <input type="checkbox" checked={!!kinds[k.k]} onChange={e => setKinds(x => ({ ...x, [k.k]: e.target.checked }))} />
-                        <Icon name={k.icon} size={14} style={{ color: k.color }} />{k.label}
+                        <PlacePin color={k.color} icon={k.icon} w={12} />{k.label}
                         {places && <span className="meta mtb-count">{places.filter(p => p.kind === k.k).length.toLocaleString('en-IN')}</span>}
                       </label>
                     ))}
                   </div>
                 </LayerRow>
               </div>
-              <MenuGroup title="Distance from a hotspot">
-                <Seg value={bufferM} set={setBufferM} label="Distance from a hotspot" items={[[0, 'Inside'], [500, '500 m'], [1000, '1 km'], [2000, '2 km']]} />
-              </MenuGroup>
             </MapMenu>
 
             <MapMenu id="view" icon="palette" title="Overlay & colour" value={`${OVERLAY_LABEL[overlayNow]} · ${colorBy === 'load' ? 'Emission' : colorBy === 'dominant' ? 'Main source' : 'Transport share'}`} width={380} align="right">
@@ -827,6 +833,7 @@ export default function SafarLivePage() {
                   ))}
                 </div>
                 {bothTransport && <div className="live-warn pretty">Both transport layers are on, so transport is counted twice in the live cells.</div>}
+                {hasGaps && liveOn && !on.TRN && <LayerRow on={fillOutside} set={setFillOutside} name="Outside the live window, keep 2018 transport" />}
               </MenuGroup>
               <MenuGroup title="Colour cells by">
                 <Seg value={colorBy} set={setColorBy} label="Colour cells by" items={[['load', 'Emission'], ['dominant', 'Main source'], ['share', 'Transport share']]} />
@@ -838,21 +845,7 @@ export default function SafarLivePage() {
               </div>
               <MenuGroup title="TomTom transport level">
                 <Seg value={calib} set={setCalib} label="TomTom transport level" items={[['bottomup', 'Bottom-up'], ['matched', 'Matched to SAFAR']]} />
-              </MenuGroup>
-              <MenuGroup title="Source split" note={<Seg value={area} set={setArea} label="Area the totals cover" items={[['view', 'In view'], ['all', 'Whole grid']]} />}>
-                {stats && stats.total > 0 ? (
-                  <>
-                    <div className="safar-stack" role="img" aria-label={'Source split: ' + LAYERS.map((l, k) => `${l.label} ${fmtPct(stats.by[k] / stats.total)}`).join(', ')}>
-                      {LAYERS.map((l, k) => stats.by[k] > 0 && <span key={l.k} style={{ flexGrow: stats.by[k], background: l.color }} title={`${l.label} ${fmtPct(stats.by[k] / stats.total)}`} />)}
-                    </div>
-                    <div className="mtb-split">
-                      {LAYERS.map((l, k) => ({ l, v: stats.by[k] })).filter(x => x.v > 0).sort((a, b) => b.v - a.v).map(x => (
-                        <span key={x.l.k}><i className="safar-swatch" style={{ background: x.l.color }} />{x.l.label}<b>{fmtPct(x.v / stats.total)}</b></span>
-                      ))}
-                    </div>
-                    <div className="safar-total"><span>Total</span><b>{fmtRate(toRate(stats.total, rate), rate)}<small> {ds?.pollutant}</small></b></div>
-                  </>
-                ) : <span className="meta">Nothing switched on.</span>}
+                <LayerRow on={dustFollows} set={setDustFollows} name="Road dust follows TomTom traffic" disabled={!liveOn} />
               </MenuGroup>
             </MapMenu>
           </MapToolbar>
@@ -885,8 +878,9 @@ export default function SafarLivePage() {
               )}
               <div className="sl-legend-keys">
                 {hotOn && hot && hot.zones.length > 0 && <span><i className="sl-key-hot" />Hotspot, top {topPct}% of cells</span>}
-                {placesOn && places && PLACE_KINDS.filter(k => kinds[k.k]).map(k => <span key={k.k}><span className="pl-key" style={{ color: k.color }}><Icon name={k.icon} size={11} stroke={2.25} /></span>{k.one}</span>)}
-                {placesOn && places && <span><span className="pl-key alert" />Severe emission at the place</span>}
+                {placesOn && places && PLACE_KINDS.filter(k => kinds[k.k]).map(k => <span key={k.k}><PlacePin color={k.color} icon={k.icon} w={12} />{k.one}</span>)}
+                {placesOn && places && <span><PlacePin color="#8a8a8a" icon="pin" w={12} alert />Severe emission at the place</span>}
+                {placesOn && places && severeOnly && <span className="meta">Only places in severe cells ({severeCount.toLocaleString('en-IN')})</span>}
                 {placesOn && places && <span><span className="pl-key clu" />Count of places close together, click to zoom</span>}
                 {placesOn && places && (placeOnly
                   ? <span className="meta">{insideCount ? `Only the ${insideCount} place${insideCount === 1 ? '' : 's'} inside hotspot ${zoneSel}` : `No places inside hotspot ${zoneSel}`}</span>
@@ -977,31 +971,13 @@ export default function SafarLivePage() {
       </div>
 
       <ControlSidebar
-        storeKey="safar-live-controls"
-        title="Controls"
-        subtitle="Data, map layers and what is added up"
+        storeKey="safar-live-controls-2"
+        title="Live data and totals"
+        subtitle="TomTom traffic and what the map adds up to"
         sections={[
-          { id: 'data', icon: 'data', title: 'Dataset and live traffic', open: true,
-            summary: ds ? `${dsLabel(ds)} · ${res && fetchedAt ? 'TomTom ' + clock(fetchedAt) : key ? 'waiting for TomTom' : 'no TomTom key'}` : 'Loading…',
+          { id: 'live', icon: 'gauge', title: 'TomTom live traffic', open: true,
+            summary: res && fetchedAt ? 'TomTom ' + clock(fetchedAt) : key ? 'Waiting for TomTom' : 'No TomTom key',
             body: <>
-          <label className="gis-field">
-            <span className="eyebrow">SAFAR dataset</span>
-            <select className="field-select" value={dsId} onChange={e => setDsId(e.target.value)} disabled={!index}>
-              {(index?.datasets ?? []).map(d => <option key={d.id} value={d.id}>{dsLabel(d)}</option>)}
-              {!index && <option value={dsId}>Loading…</option>}
-            </select>
-          </label>
-          {ds?.region === 'India' && (
-            <div className="gis-field">
-              <span className="eyebrow">Live window</span>
-              <Seg value={pick} set={setPick} label="Live traffic window" items={PICKS} />
-            </div>
-          )}
-          {ds && win && (
-            <div className="meta pretty">
-              {ds.cols} × {ds.rows} cells of {ds.dlon}° (about {ds.res}). TomTom window: {win.label}, {(win.n * win.cellM / 1000).toFixed(0)} km square, {win.tiles.length} tiles at zoom {win.z}.
-            </div>
-          )}
           {key ? (
             <>
               {res && (
@@ -1019,53 +995,19 @@ export default function SafarLivePage() {
               </div>
             </>
           ) : (
-            <form className="tt-key-row" onSubmit={e => { e.preventDefault(); saveKey(); }}>
-              <span>TomTom</span>
-              <input className="tt-input" value={keyDraft} onChange={e => setKeyDraft(e.target.value)} placeholder="API key" autoComplete="off" spellCheck={false} aria-label="TomTom API key" />
-              <button type="submit" className="tab tab-xs" disabled={!keyDraft.trim()}>Add</button>
-            </form>
+            <>
+              <p className="meta pretty" style={{ margin: 0 }}>Add a TomTom API key for live traffic. It is kept in this browser only.</p>
+              <form className="tt-key-row" onSubmit={e => { e.preventDefault(); saveKey(); }}>
+                <span>TomTom</span>
+                <input className="tt-input" value={keyDraft} onChange={e => setKeyDraft(e.target.value)} placeholder="API key" autoComplete="off" spellCheck={false} aria-label="TomTom API key" />
+                <button type="submit" className="tab tab-xs" disabled={!keyDraft.trim()}>Add</button>
+              </form>
+            </>
           )}
           {win?.mixNote && <p className="meta pretty" style={{ margin: 0 }}>{win.mixNote}</p>}
-
-            </> },
-          { id: 'layers', icon: 'layers', title: 'Map layers', open: true,
-            summary: `${[gridOn, hotOn, placesOn, flow, outline, roads, names].filter(Boolean).length} on · ${BASEMAPS[basemap].label}`,
-            body: <>
-          <div className="lyr-list">
-            <LayerRow on={gridOn} set={setGridOn} name={`Emission grid, ${ds?.res ?? '400 m'}`}>
-              <Opacity value={opacity} set={setOpacity} label="Opacity" />
-              <div className="lyr-line"><span>Cells</span><Seg value={smooth ? 'smooth' : 'sharp'} set={v => setSmooth(v === 'smooth')} label="Cell drawing" items={[['sharp', 'Sharp'], ['smooth', 'Smooth']]} /></div>
-              <label className="lyr-check"><input type="checkbox" checked={lines} onChange={e => setLines(e.target.checked)} />Cell edges when zoomed in</label>
-            </LayerRow>
-            <LayerRow on={hotOn} set={setHotOn} name="Hotspots" swatch={<i className="sl-key-hot" />}>{threshold}</LayerRow>
-            <LayerRow on={placesOn} set={setPlacesOn} name="Gathering and sensitive places" note={places ? places.length.toLocaleString('en-IN') : region ? '' : 'Delhi, Mumbai'} disabled={!region}>
-              <div className="lyr-kinds">
-                {PLACE_KINDS.map(k => (
-                  <label key={k.k} className="lyr-check">
-                    <input type="checkbox" checked={!!kinds[k.k]} onChange={e => setKinds(x => ({ ...x, [k.k]: e.target.checked }))} />
-                    <Icon name={k.icon} size={14} style={{ color: k.color }} />{k.label}
-                  </label>
-                ))}
-              </div>
-            </LayerRow>
-            <LayerRow on={flow} set={setFlow} name="TomTom traffic lines" swatch={<i className="tt-key-flow" />} disabled={!key}>
-              <Opacity value={flowOpacity} set={setFlowOpacity} label="Opacity" />
-            </LayerRow>
-            <LayerRow on={outline} set={setOutline} name="Dataset outline" swatch={<i className="live-key-outline" />} />
-            <LayerRow on={roads} set={setRoads} name="Roads above the grid" />
-            <LayerRow on={names} set={setNames} name="Place names above the grid" />
-            {!st.official && <LayerRow on={borders} set={setBorders} name="Official boundaries (Bhuvan)" note="national zoom" />}
-          </div>
-          <label className="gis-field">
-            <span className="eyebrow">Base map</span>
-            <select className="field-select" value={basemap} onChange={e => setBasemap(e.target.value as BasemapId)}>
-              {(Object.keys(BASEMAPS) as BasemapId[]).map(k => <option key={k} value={k}>{BASEMAPS[k].label}</option>)}
-            </select>
-          </label>
-
             </> },
           { id: 'sum', icon: 'sum', title: 'Sources in the sum', open: true,
-            summary: stats ? `${fmtRate(toRate(stats.total, rate), rate)} ${ds?.pollutant ?? ''}, ${liveOn ? 'TomTom + ' : ''}${enabledSafar} SAFAR sector${enabledSafar === 1 ? '' : 's'}` : '–',
+            summary: stats ? `${fmtRate(toRate(stats.total, rate), rate)} ${ds?.pollutant ?? ''}, ${OVERLAY_LABEL[overlayNow]}` : '–',
             body: <>
           <Seg value={area} set={setArea} label="Area the totals cover" items={[['view', 'In view'], ['all', 'Whole grid']]} />
           {stats && stats.total > 0 && (
@@ -1074,24 +1016,13 @@ export default function SafarLivePage() {
             </div>
           )}
           <div className="safar-sectors">
-            <div className={'safar-sector live-row' + (liveOn ? '' : ' off')} title={LAYERS[LIVE].note}>
-              <label className="gis-check">
-                <input type="checkbox" checked={liveOn} onChange={e => setLiveOn(e.target.checked)} />
-                <span><i className="safar-swatch" style={{ background: LIVE_COLOR }} />Transport, TomTom {hh(hour)}</span>
-              </label>
-              <span className="safar-sector-v">
-                {stats && liveOn ? fmtRate(toRate(stats.by[LIVE], rate), rate) : liveOn ? '–' : 'off'}
-                <small>{stats && liveOn && stats.total > 0 ? fmtPct(stats.by[LIVE] / stats.total) : ''}</small>
-              </span>
-            </div>
-            {SECTORS.map((s, k) => {
-              const shownOn = on[s.k] || (k === 0 && stats != null && stats.by[0] > 0);
+            {[LIVE, 0, 1, 2, 3, 4, 5].map(k => {
+              const isLive = k === LIVE, shownOn = isLive ? liveOn : on[SECTORS[k].k] || (k === 0 && stats != null && stats.by[0] > 0);
               return (
-                <div key={s.k} className={'safar-sector' + (shownOn ? '' : ' off')} title={s.note}>
-                  <label className="gis-check">
-                    <input type="checkbox" checked={on[s.k]} onChange={e => setOn(o => ({ ...o, [s.k]: e.target.checked }))} />
-                    <span><i className="safar-swatch" style={{ background: s.color }} />{LAYERS[k].label}{k === 1 && dustK !== 1 && on.WB && <span className="gis-tag">×{dustK.toFixed(2)}</span>}</span>
-                  </label>
+                <div key={LAYERS[k].k} className={'safar-sector' + (isLive ? ' live-row' : '') + (shownOn ? '' : ' off')} title={LAYERS[k].note}>
+                  <span className="gis-check">
+                    <span><i className="safar-swatch" style={{ background: LAYERS[k].color }} />{isLive ? `Transport, TomTom ${hh(hour)}` : LAYERS[k].label}{k === 1 && dustK !== 1 && on.WB && <span className="gis-tag">×{dustK.toFixed(2)}</span>}</span>
+                  </span>
                   <span className="safar-sector-v">
                     {stats && shownOn ? fmtRate(toRate(stats.by[k], rate), rate) : 'off'}
                     <small>{stats && shownOn && stats.total > 0 ? fmtPct(stats.by[k] / stats.total) : ''}</small>
@@ -1104,38 +1035,8 @@ export default function SafarLivePage() {
             <span>Total, {liveOn ? 'TomTom transport + ' : ''}{enabledSafar} SAFAR sector{enabledSafar === 1 ? '' : 's'}</span>
             <b>{stats ? fmtRate(toRate(stats.total, rate), rate) : '–'}<small> {ds?.pollutant}</small></b>
           </div>
-          {bothTransport && <div className="live-warn pretty">Both transport layers are on, so transport is counted twice in the live cells. Switch one off.</div>}
-          <div className="seg-row">
-            <button type="button" className="tab tab-xs" onClick={() => preset(true, OTHER_ON)}>Real-time inventory</button>
-            <button type="button" className="tab tab-xs" onClick={() => preset(false, ALL_ON)}>SAFAR 2018</button>
-            <button type="button" className="tab tab-xs" onClick={() => preset(true, NONE_ON)}>TomTom transport only</button>
-          </div>
-          {hasGaps && liveOn && !on.TRN && <LayerRow on={fillOutside} set={setFillOutside} name="Outside the live window, keep 2018 transport" />}
-
-            </> },
-          { id: 'colour', icon: 'palette', title: 'Colour and units',
-            summary: `${colorBy === 'load' ? 'Emission' : colorBy === 'dominant' ? 'Main source' : 'Transport share'} · ${unitLabel}`,
-            body: <>
-          <div className="gis-field"><span className="eyebrow">Colour cells by</span>
-            <Seg value={colorBy} set={setColorBy} label="Colour cells by" items={[['load', 'Emission'], ['dominant', 'Main source'], ['share', 'Transport share']]} /></div>
-          {colorBy === 'load' && <div className="gis-field"><span className="eyebrow">Colour scale</span>
-            <Seg value={mode} set={setMode} label="Colour scale" items={[['log', 'Log'], ['quantile', 'Quantile'], ['linear', 'Linear']]} /></div>}
-          <div className="gis-field"><span className="eyebrow">Rate</span>
-            <Seg value={rate} set={setRate} label="Rate" items={[['hr', 'kg per hour'], ['yr', 't per year']]} /></div>
-          <div className="gis-field"><span className="eyebrow">Unit</span>
-            <Seg value={unit} set={setUnit} label="Unit" items={[['cell', 'Per cell'], ['km2', 'Per km²']]} /></div>
-          <p className="meta pretty" style={{ margin: 0 }}>t per year annualises the hour: the hour as if it lasted all year, on the same footing as SAFAR&apos;s annual totals.</p>
-
-            </> },
-          { id: 'level', icon: 'gauge', title: 'TomTom transport level',
-            summary: calib === 'bottomup' ? 'Bottom-up' : 'Matched to the SAFAR total',
-            body: <>
-          <Seg value={calib} set={setCalib} label="TomTom transport level" items={[['bottomup', 'Bottom-up'], ['matched', 'Matched to SAFAR total']]} />
-          <LayerRow on={dustFollows} set={setDustFollows} name="Road dust follows TomTom traffic" disabled={!liveOn} />
-          <p className="meta pretty" style={{ margin: 0 }}>
-            Bottom-up is the traffic model&apos;s own figure. Matched keeps the TomTom pattern, where the traffic is, and scales its total to SAFAR 2018 transport over the same cells.
-          </p>
-
+          {bothTransport && <div className="live-warn pretty">Both transport layers are on, so transport is counted twice in the live cells. Switch one off in Overlay &amp; colour.</div>}
+          <p className="meta pretty" style={{ margin: 0 }}>Switch sources on and off in Overlay &amp; colour, above the map.</p>
             </> }
         ]}
       />
@@ -1175,8 +1076,7 @@ export default function SafarLivePage() {
             ) : <p className="meta" style={{ margin: 0 }}>{loading ? 'Loading…' : 'No hotspot zones at this threshold.'}</p>}
           </div>
           <div className="hot-foot">
-            {threshold}
-            <p className="meta pretty">A hotspot is a group of touching cells in the top share of the emission on the map now, ranked by the emission it holds. Move the slider to widen or narrow what counts as a hotspot; click a row or a number on the map for its details.</p>
+            <p className="meta pretty">A hotspot is a group of touching cells in the top share of the emission on the map now, ranked by the emission it holds. Widen or narrow what counts as a hotspot with the slider under Places, above the map; click a row or a number on the map for its details.</p>
           </div>
         </section>
 

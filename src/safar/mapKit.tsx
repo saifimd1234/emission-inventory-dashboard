@@ -17,7 +17,7 @@ import { SafarGridLayer, type GridPaint } from './gridLayer';
 import { cellBounds, outlineOf, type Dataset } from './safar';
 import type { Hotspots } from './hotspots';
 import { KIND_BY, type Place } from './places';
-import { svgIcon } from './icons';
+import { svgIcon, type IconName } from './icons';
 
 export interface MapRefs { map: L.Map; grid: SafarGridLayer }
 
@@ -145,8 +145,21 @@ export const CLUSTER_OFF_ZOOM = 17;
 
 const fmtCount = (n: number) => n >= 10000 ? Math.round(n / 1000) + 'k' : n >= 1000 ? (n / 1000).toFixed(1) + 'k' : String(n);
 
-/* Places of the kinds switched on, as icon pins (white disc, the kind's
-   Lucide icon in its group colour). Only pins inside the view are in the
+/* A place pin: a map-marker drop in the kind's group colour with its Lucide
+   icon in white, its tip on the place. A pin whose cell is at a severe
+   emission level is outlined in red; a selected one turns black. */
+const pinH = (w: number) => Math.round(w * 1.3);
+export function pinSvg(color: string, icon: IconName, w: number, cls = ''): string {
+  const h = pinH(w), g = Math.round(w * 0.52);
+  return `<span class="pl-pin${cls}" style="--c:${color};width:${w}px;height:${h}px">` +
+    `<svg class="pl-drop" viewBox="0 0 24 31" width="${w}" height="${h}" aria-hidden="true"><path d="M12 29.5C12 29.5 22 20 22 12A10 10 0 0 0 2 12C2 20 12 29.5 12 29.5Z"/></svg>` +
+    `<span class="pl-glyph" style="top:${(w * 0.5 - g / 2).toFixed(1)}px">${svgIcon(icon, g, 2.6)}</span></span>`;
+}
+export function PlacePin({ color, icon, w = 14, alert }: { color: string; icon: IconName; w?: number; alert?: boolean }) {
+  return <span className="pl-key" aria-hidden="true" dangerouslySetInnerHTML={{ __html: pinSvg(color, icon, w, alert ? ' alert' : '') }} />;
+}
+
+/* Places of the kinds switched on, as pins (pinSvg). Only pins inside the view are in the
    DOM; below ALL_PLACES_ZOOM only the places in focus are drawn. A pin whose
    cell is at a high emission level carries a red ring.
 
@@ -169,8 +182,7 @@ export function usePlacesLayer(
     const made = new Map<string, L.Marker>();
     const pinHtml = (p: Place, size: number) => {
       const k = KIND_BY[p.kind];
-      const cls = 'pl-pin' + (alert?.(p) ? ' alert' : '') + (selected === p.i ? ' on' : '');
-      return `<span class="${cls}" style="--c:${k.color};width:${size}px;height:${size}px">${svgIcon(k.icon, Math.round(size * 0.58), 2.25)}</span>`;
+      return pinSvg(k.color, k.icon, size, (alert?.(p) ? ' alert' : '') + (selected === p.i ? ' on' : ''));
     };
     const clusterHtml = (ps: Place[], size: number, hot: number) => {
       /* ring: one arc per colour group, in proportion */
@@ -188,7 +200,7 @@ export function usePlacesLayer(
     };
     const sync = () => {
       const z = map.getZoom(), all = !!only || z >= ALL_PLACES_ZOOM, view = map.getBounds().pad(0.2);
-      const size = z < 12 ? 18 : z < 15 ? 22 : 26;
+      const size = z < 12 ? 15 : z < 15 ? 18 : 22;
       const shown = list.filter(p => (all || !focus || focus(p)) && view.contains([p.lat, p.lng]));
 
       /* bin by screen position at this zoom; the selected place stays alone */
@@ -212,7 +224,7 @@ export function usePlacesLayer(
         if (made.has(id)) continue;
         let la = 0, lo = 0, hot = 0;
         for (const p of ps) { la += p.lat; lo += p.lng; if (alert?.(p)) hot++; }
-        const cs = Math.round(28 + Math.min(16, Math.log2(ps.length) * 2.5));
+        const cs = Math.round(22 + Math.min(12, Math.log2(ps.length) * 2));
         const m = L.marker([la / ps.length, lo / ps.length], {
           pane: 'safarPlaces', keyboard: false, riseOnHover: true,
           icon: L.divIcon({ className: 'pl-pin-wrap', html: clusterHtml(ps, cs, hot), iconSize: [cs, cs], iconAnchor: [cs / 2, cs / 2] })
@@ -232,11 +244,12 @@ export function usePlacesLayer(
       const id = `p${p.i}:${size}`;
       want.add(id);
       if (made.has(id)) return;
+      const h = pinH(size);
       const m = L.marker([p.lat, p.lng], {
         pane: 'safarPlaces', keyboard: false, riseOnHover: true, zIndexOffset: selected === p.i ? 1000 : 0,
-        icon: L.divIcon({ className: 'pl-pin-wrap', html: pinHtml(p, size), iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
+        icon: L.divIcon({ className: 'pl-pin-wrap', html: pinHtml(p, size), iconSize: [size, h], iconAnchor: [size / 2, h] })
       });
-      m.bindTooltip(() => fns.current.tip(p), { className: 'gis-tip', direction: 'top', offset: [0, -size / 2] });
+      m.bindTooltip(() => fns.current.tip(p), { className: 'gis-tip', direction: 'top', offset: [0, -h] });
       m.on('click', () => fns.current.open(p));
       m.addTo(g);
       made.set(id, m);

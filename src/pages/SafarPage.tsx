@@ -24,7 +24,7 @@ import ControlSidebar from '../safar/ControlSidebar';
 import { BandRows } from '../safar/charts';
 import { Icon } from '../safar/icons';
 import { KIND_BY, PLACE_KINDS, loadPlaces, placesRegion, type Place, type PlaceKind } from '../safar/places';
-import { ALL_PLACES_ZOOM, LayerRow, Range, useMapTools, Opacity, Seg, useBaseLayers, useGrid, useHotspotLayer, usePin, usePlacesLayer, useSafarMap } from '../safar/mapKit';
+import { ALL_PLACES_ZOOM, LayerRow, Range, useMapTools, Opacity, Seg, useBaseLayers, useGrid, useHotspotLayer, usePin, usePlacesLayer, useSafarMap, PlacePin } from '../safar/mapKit';
 import type { GridPaint } from '../safar/gridLayer';
 
 type Unit = 'cell' | 'km2';
@@ -331,8 +331,8 @@ export default function SafarPage() {
               )}
               <div className="sl-legend-keys">
                 {hotOn && hot && hot.zones.length > 0 && <span><i className="sl-key-hot" />Hotspot</span>}
-                {placesOn && places && PLACE_KINDS.filter(k => kinds[k.k]).map(k => <span key={k.k}><span className="pl-key" style={{ color: k.color }}><Icon name={k.icon} size={11} stroke={2.25} /></span>{k.one}</span>)}
-                {placesOn && places && <span><span className="pl-key alert" />Severe emission at the place</span>}
+                {placesOn && places && PLACE_KINDS.filter(k => kinds[k.k]).map(k => <span key={k.k}><PlacePin color={k.color} icon={k.icon} w={12} />{k.one}</span>)}
+                {placesOn && places && <span><PlacePin color="#8a8a8a" icon="pin" w={12} alert />Severe emission at the place</span>}
                 {placesOn && places && <span><span className="pl-key clu" />Count of places close together, click to zoom</span>}
                 {placesOn && places && (placeOnly
                   ? <span className="meta">{insideCount ? `Only the ${insideCount} place${insideCount === 1 ? '' : 's'} inside hotspot ${zoneSel}` : `No places inside hotspot ${zoneSel}`}</span>

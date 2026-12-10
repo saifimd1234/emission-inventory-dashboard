@@ -2,12 +2,12 @@
    pins and the panels. svgIcon() gives the markup for Leaflet's divIcons;
    <Icon> renders the same markup in React. */
 import {
-  createElement, AlarmSmoke, BusFront, CalendarDays, Clock, Flame, GraduationCap, HeartHandshake, Hospital, Info, MapPin, Ruler,
-  ShoppingBag, TrainFront, TreePine, TriangleAlert, Trophy, Users, Wind, X, Scan, Maximize, Minimize, Layers, SlidersHorizontal, Database, Sigma, Palette, Gauge, type IconNode
+  createElement, AlarmSmoke, BookOpen, BusFront, CalendarDays, Clock, Cross, Flame, HandHeart, Info, MapPin, Ruler,
+  Store, TrainFront, TreeDeciduous, TriangleAlert, Trophy, Users, Wind, X, Scan, Maximize, Minimize, Layers, SlidersHorizontal, Database, Sigma, Palette, Gauge, type IconNode
 } from 'lucide';
 
 export const ICONS = {
-  school: GraduationCap, hospital: Hospital, elderly: HeartHandshake, park: TreePine, market: ShoppingBag, transit: TrainFront, bus: BusFront,
+  school: BookOpen, hospital: Cross, elderly: HandHeart, park: TreeDeciduous, market: Store, transit: BusFront, train: TrainFront, bus: BusFront,
   stadium: Trophy, hotspot: Flame, alert: TriangleAlert, clock: Clock, calendar: CalendarDays, ruler: Ruler, pin: MapPin, people: Users,
   wind: Wind, smoke: AlarmSmoke, info: Info, close: X,
   fit: Scan, fullscreen: Maximize, exitFullscreen: Minimize, layers: Layers, sliders: SlidersHorizontal, data: Database, sum: Sigma, palette: Palette, gauge: Gauge
