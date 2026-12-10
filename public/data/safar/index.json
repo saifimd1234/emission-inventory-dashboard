@@ -1,0 +1,68 @@
+{
+ "title": "SAFAR gridded emission inventory",
+ "year": 2018,
+ "unit": "tonnes per grid cell per year",
+ "cellRef": "centre",
+ "datasets": [
+  {
+   "id": "delhi-pm25",
+   "region": "Delhi NCR",
+   "res": "400 m",
+   "pollutant": "PM2.5",
+   "bin": "delhi-pm25.bin",
+   "cols": 200,
+   "rows": 166,
+   "lon0": 76.79052,
+   "lat0": 28.29019,
+   "dlon": 0.004,
+   "dlat": 0.004,
+   "sectors": [
+    "TRN",
+    "WB",
+    "IND",
+    "TPP",
+    "RES",
+    "OTH"
+   ],
+   "totals": {
+    "TRN": 42230.0,
+    "WB": 19500.0,
+    "IND": 24099.9,
+    "TPP": 3343.3,
+    "RES": 6216.8,
+    "OTH": 12408.0
+   },
+   "source": "data/Re__SAFAR_EMISSION_DATA_400_m_X_400_m/GRIDDED_DELHI-PM25-Annual-2018.xlsx"
+  },
+  {
+   "id": "delhi-pm10",
+   "region": "Delhi NCR",
+   "res": "400 m",
+   "pollutant": "PM10",
+   "bin": "delhi-pm10.bin",
+   "cols": 200,
+   "rows": 166,
+   "lon0": 76.79052,
+   "lat0": 28.29019,
+   "dlon": 0.004,
+   "dlat": 0.004,
+   "sectors": [
+    "TRN",
+    "WB",
+    "IND",
+    "TPP",
+    "RES",
+    "OTH"
+   ],
+   "totals": {
+    "TRN": 43230.1,
+    "WB": 136000.0,
+    "IND": 43870.3,
+    "TPP": 12818.3,
+    "RES": 8903.7,
+    "OTH": 23589.2
+   },
+   "source": "data/Re__SAFAR_EMISSION_DATA_400_m_X_400_m/GRIDDED-DELHI-PM10-Annual-2018.xlsx"
+  }
+ ]
+}

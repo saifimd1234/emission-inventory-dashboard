@@ -14,5 +14,3 @@ dist/
 # Raw source data (SAFAR workbooks, concept notes, screenshots): kept local.
 # Leading slash: only the top-level folder, not src/data or public/data.
 /data/
-# SAFAR grids built from those workbooks by scripts/build-safar.py
-public/data/safar/
